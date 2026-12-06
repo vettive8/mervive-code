@@ -36,9 +36,42 @@ Mervive opens text files up to 1 MiB for editing when their encoding and line en
 
 Click an Explorer row and press **Delete** to move the selected file or folder to the Windows Recycle Bin. Right-click a row to open or expand it, copy its path, or delete it.
 
-## Run Python and use PowerShell
+## Run a project or active file
 
-Open a Python file and press **F6** or choose **Run → Run Python File**. Mervive saves the file and runs it from its containing folder with the Python installation that starts Mervive. Output and keyboard input appear in **Python Run**. Press **Ctrl+C** there to interrupt the script.
+**Run → Edit Run Configurations** opens or creates `.mervive-run.json` in the project folder. Replace the starter command with the executable and arguments you normally use. Press **F6** to run the first configuration, or pick another under **Run → Run Configuration**. F6 repeats that selection while the project stays open. Mervive saves the active editor file before running.
+
+For example, this project can start an npm development server or build and launch a Windows executable:
+
+```json
+{
+  "configurations": [
+    {
+      "name": "Web development server",
+      "program": "npm.cmd",
+      "args": ["run", "dev"],
+      "cwd": "web"
+    },
+    {
+      "name": "Desktop app",
+      "program": "build/My App.exe",
+      "preLaunchTask": "Build desktop app"
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Build desktop app",
+      "program": "cmake.exe",
+      "args": ["--build", "build"]
+    }
+  ]
+}
+```
+
+Each argument is a separate string, including arguments with spaces. Commands use installed tools on PATH or an executable path. Relative `cwd` values start at the project folder, and relative executable paths containing a slash start at `cwd`. Optional `env` values override inherited environment variables. You can use `${workspaceFolder}`, `${file}`, `${fileDirname}`, `${python}`, and `${env:NAME}` in command values. To use shell features such as pipelines, choose PowerShell as the program and supply a `-Command` argument.
+
+The **Run** tab shows both the build and application output. A failed build skips launch. Use **Run → Stop Run** to stop the current run. Console apps also accept keyboard input and **Ctrl+C**. GUI executables open their own windows.
+
+**Run → Run Active File** runs an open Python, JavaScript, or PowerShell file from its folder. F6 also uses this action when the project has no configurations. Right-click a supported script, batch file, or Windows executable in the Explorer and choose **Run File** to run it directly.
 
 Choose **Run → Open PowerShell** to open a separate shell in the project folder. Use **View → Toggle Terminal** to hide or show the panel. **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes into the active terminal.
 

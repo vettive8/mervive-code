@@ -44,20 +44,24 @@ class Console(tk.Frame):
     def running(self):
         return self.process is not None
 
-    def start(self, argv, cwd, heading=""):
+    def start(self, argv, cwd, heading="", *, env=None, append=False, on_exit=None):
         if self.running():
+            return False
+        self.previous_output = self.output.get("1.0", "end-1c") + "\n\n" if append else ""
+        if not cwd.is_dir():
+            self.render_message(self.previous_output + f"Working directory does not exist: {cwd}")
             return False
         try:
             from pyte import HistoryScreen, Stream
             from winpty import PtyProcess
             process = PtyProcess.spawn(
-                argv, cwd=str(cwd), dimensions=(self.rows, self.columns),
+                argv, cwd=str(cwd), env=env, dimensions=(self.rows, self.columns),
             )
         except ImportError:
-            self.render_message("Install terminal support with: python -m pip install pywinpty pyte")
+            self.render_message(self.previous_output + "Install terminal support with: python -m pip install pywinpty pyte")
             return False
         except (OSError, RuntimeError, ValueError) as error:
-            self.render_message(str(error))
+            self.render_message(self.previous_output + str(error))
             return False
 
         self.process = process
@@ -67,6 +71,7 @@ class Console(tk.Frame):
         self.screen.write_process_input = self.send
         self.stream = Stream(self.screen)
         self.heading = heading
+        self.on_exit = on_exit
         self.exit_message = ""
         self.render()
         Thread(target=self.read, args=(process, self.events, self.stop_reader), daemon=True).start()
@@ -102,9 +107,12 @@ class Console(tk.Frame):
             if data is None:
                 code = self.process.exitstatus
                 self.exit_message = f"[Process exited with code {code}]" if code is not None else "[Session ended]"
+                on_exit = self.on_exit
                 self.close_process()
-                changed = True
-                break
+                self.render()
+                if on_exit is not None:
+                    on_exit(code)
+                return
             self.stream.feed(data)
             changed = True
         if changed:
@@ -144,10 +152,10 @@ class Console(tk.Frame):
         while display and not display[-1] and (not self.running() or len(display) > cursor.y + 1):
             display.pop()
         lines = ([self.heading] if self.heading else []) + history + display
-        cursor_row = len(history) + bool(self.heading) + cursor.y + 1
+        cursor_row = self.previous_output.count("\n") + len(history) + bool(self.heading) + cursor.y + 1
         if self.exit_message:
             lines.append(self.exit_message)
-        self.render_message("\n".join(lines))
+        self.render_message(self.previous_output + "\n".join(lines))
         if self.running() and not cursor.hidden:
             self.output.tag_add("cursor", f"{cursor_row}.{cursor.x}", f"{cursor_row}.{cursor.x + 1}")
 
@@ -158,6 +166,9 @@ class Console(tk.Frame):
         self.output.insert("1.0", message)
         self.output.configure(state="disabled")
         self.output.yview_moveto(first if last < 0.999 else 1.0)
+
+    def append_message(self, message):
+        self.render_message(self.output.get("1.0", "end-1c").rstrip() + "\n" + message)
 
     def send(self, value):
         if self.running():
@@ -196,6 +207,7 @@ class Console(tk.Frame):
             self.after_cancel(self.poll_job)
             self.poll_job = None
         process, self.process = self.process, None
+        self.on_exit = None
         if process is not None:
             self.stop_reader.set()
             try:

@@ -1,6 +1,8 @@
 from pathlib import Path
 from pdf_preview import PdfPreview
 from integrated_console import Console
+import run_config
+import json
 from explorer_drop import transfer_dropped_items
 from concurrent.futures import ThreadPoolExecutor
 from tkinterdnd2 import TkinterDnD, DND_FILES, COPY, MOVE, REFUSE_DROP
@@ -199,6 +201,7 @@ class Viewer:
         root.geometry("1060x700")
         root.configure(bg=BG)
         self.path = None
+        self.run_selection = None
         self.editable = False
         self.render_job = None
         root.protocol("WM_DELETE_WINDOW", self.quit_editor)
@@ -236,12 +239,22 @@ class Viewer:
             ("Edit", [("Undo", lambda: self.history("undo")), ("Redo", lambda: self.history("redo")), ("Cut", lambda: self.code.event_generate("<<Cut>>")), ("Paste", lambda: self.code.event_generate("<<Paste>>")), ("Copy", lambda: self.code.event_generate("<<Copy>>")), ("Find…", self.open_find)]),
             ("Selection", [("Select All", lambda: self.code.tag_add("sel","1.0","end-1c"))]),
             ("View", [("Toggle Explorer", self.toggle_sidebar), ("Toggle Terminal", self.toggle_terminal)]),
-            ("Run", [("Run Python File (F6)", self.run_python), ("Open PowerShell", self.open_terminal)]),
+            ("Run", []),
             ("Go", [("Parent Folder", lambda: self.browse(self.folder.parent))])]:
             mb = tk.Menubutton(bar,text=title,bg=SIDE,fg=FG,activebackground="#343434",activeforeground="white",
                                relief="flat",bd=0,padx=9)
             menu=tk.Menu(mb,tearoff=False,bg=SIDE,fg=FG)
             for caption,action in actions: menu.add_command(label=caption,command=action)
+            if title == "Run":
+                menu.add_command(label="Run Project", accelerator="F6", command=self.run_project)
+                menu.add_command(label="Run Active File", command=self.run_file)
+                configurations = tk.Menu(menu, tearoff=False, bg=SIDE, fg=FG)
+                configurations.configure(postcommand=lambda: self.populate_run_menu(configurations))
+                menu.add_cascade(label="Run Configuration", menu=configurations)
+                menu.add_command(label="Edit Run Configurations…", command=self.edit_run_config)
+                menu.add_command(label="Stop Run", command=self.stop_run)
+                menu.add_separator()
+                menu.add_command(label="Open PowerShell", command=self.open_terminal)
             mb.config(menu=menu)
             mb.pack(side="left")
         main = tk.Frame(root,bg=SIDE)
@@ -377,9 +390,9 @@ class Viewer:
         self.shell_console = Console(self.console_panel, SIDE, FG)
         self.run_console = Console(self.console_panel, SIDE, FG)
         self.console_panel.add(self.shell_console, text="PowerShell")
-        self.console_panel.add(self.run_console, text="Python Run")
+        self.console_panel.add(self.run_console, text="Run")
         self.console_panel.bind("<<NotebookTabChanged>>", self.console_tab_changed)
-        root.bind("<F6>", self.run_python)
+        root.bind("<F6>", self.run_project)
         self.crumb=label(self.work,"",bg=BG,anchor="w",compound="left",padx=20)
         self.pdf = PdfPreview(self.work, BG, FG)
         self.image_panel=tk.Label(self.work,bg=BG,bd=0)
@@ -596,20 +609,93 @@ class Viewer:
         if not self.shell_console.running():
             self.start_shell()
 
-    def run_python(self, _event=None):
-        path = self.path
-        if path is None or path.suffix.lower() not in {".py", ".pyw"} or not path.is_file():
-            self.refresh_feedback("Open a Python file to run it.")
-        elif self.run_console.running():
+    def populate_run_menu(self, menu):
+        menu.delete(0, "end")
+        try:
+            configurations, _ = run_config.read_config(self.folder)
+        except (OSError, ValueError):
+            menu.add_command(label="Open configuration to fix error", command=self.edit_run_config)
+            return
+        for name in configurations:
+            menu.add_command(label=name, command=lambda name=name: self.run_project(name=name))
+        if not configurations:
+            menu.add_command(label="Create run configuration…", command=self.edit_run_config)
+
+    def edit_run_config(self):
+        path = self.folder / run_config.CONFIG_NAME
+        if not path.exists():
+            try:
+                with path.open("x", encoding="utf-8") as file:
+                    json.dump(run_config.STARTER, file, indent=2)
+                    file.write("\n")
+            except FileExistsError:
+                pass
+            except OSError as error:
+                messagebox.showerror("Run Configurations", str(error), parent=self.root)
+                return
+            self.browse(self.folder)
+        self.show(path)
+
+    def ready_to_run(self):
+        if self.run_console.running():
             self.show_console(self.run_console)
-            self.refresh_feedback("A Python file is running. Press Ctrl+C in Python Run to stop it.")
-        elif not self.editable or self.save():
-            self.show_console(self.run_console)
-            python = Path(sys.executable)
-            if python.name.lower() == "pythonw.exe":
-                python = python.with_name("python.exe")
-            self.run_console.start([str(python), "-u", str(path)], path.parent, heading=f"Running {path.name}")
+            self.refresh_feedback("A run is already active. Choose Run → Stop Run to end it.")
+            return False
+        return not self.editable or self.save()
+
+    def run_project(self, _event=None, *, name=None):
+        if not self.ready_to_run():
+            return "break"
+        try:
+            configurations, tasks = run_config.read_config(self.folder)
+            if name is None and configurations:
+                current = self.run_selection
+                if current is not None and current[0] == self.folder and current[1] in configurations:
+                    name = current[1]
+                else:
+                    name = next(iter(configurations))
+            if name is None:
+                self.launch_file(self.path)
+            elif name not in configurations:
+                raise ValueError(f"Run configuration no longer exists: {name}")
+            else:
+                entry = configurations[name]
+                command, build = run_config.resolve_run(entry, tasks, self.folder, self.path)
+                self.run_selection = self.folder, name
+                if build is None:
+                    self.launch_run(command, name)
+                else:
+                    def finish_build(code):
+                        if code == 0:
+                            self.launch_run(command, name, append=True)
+                        else:
+                            self.run_console.append_message("[Build failed. Launch skipped.]")
+                    self.launch_run(build, entry["preLaunchTask"], on_exit=finish_build)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Run", str(error), parent=self.root)
         return "break"
+
+    def run_file(self, path=None):
+        if self.ready_to_run():
+            self.launch_file(path or self.path)
+
+    def launch_file(self, path):
+        command = run_config.active_command(path)
+        if command is None:
+            self.refresh_feedback("Open a runnable file or choose Run → Edit Run Configurations.")
+        else:
+            self.launch_run(command, path.name)
+
+    def launch_run(self, command, name, *, append=False, on_exit=None):
+        self.show_console(self.run_console)
+        self.run_console.start(command.argv, command.cwd, heading=f"{name} · {command.cwd}",
+                               env=command.env, append=append, on_exit=on_exit)
+
+    def stop_run(self):
+        if self.run_console.running():
+            self.show_console(self.run_console)
+            self.run_console.close_process()
+            self.run_console.append_message("[Run stopped]")
 
     def deactivate(self, keep_pdf=False):
         if not keep_pdf:
@@ -1171,6 +1257,8 @@ class Viewer:
                              command=lambda: self.set_branch(node, not expanded))
         else:
             menu.add_command(label="Open", command=lambda: self.show(path))
+            if run_config.active_command(path) is not None:
+                menu.add_command(label="Run File", command=lambda: self.run_file(path))
         def copy_path():
             self.root.clipboard_clear()
             self.root.clipboard_append(str(path))
