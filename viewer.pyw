@@ -1,5 +1,6 @@
 from pathlib import Path
 from pdf_preview import PdfPreview
+from integrated_console import Console
 from explorer_drop import transfer_dropped_items
 from concurrent.futures import ThreadPoolExecutor
 from tkinterdnd2 import TkinterDnD, DND_FILES, COPY, MOVE, REFUSE_DROP
@@ -234,7 +235,8 @@ class Viewer:
             ("File", [("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Save", self.save), ("Close File", self.close_file)]),
             ("Edit", [("Undo", lambda: self.history("undo")), ("Redo", lambda: self.history("redo")), ("Cut", lambda: self.code.event_generate("<<Cut>>")), ("Paste", lambda: self.code.event_generate("<<Paste>>")), ("Copy", lambda: self.code.event_generate("<<Copy>>")), ("Find…", self.open_find)]),
             ("Selection", [("Select All", lambda: self.code.tag_add("sel","1.0","end-1c"))]),
-            ("View", [("Toggle Explorer", self.toggle_sidebar)]),
+            ("View", [("Toggle Explorer", self.toggle_sidebar), ("Toggle Terminal", self.toggle_terminal)]),
+            ("Run", [("Run Python File (F6)", self.run_python), ("Open PowerShell", self.open_terminal)]),
             ("Go", [("Parent Folder", lambda: self.browse(self.folder.parent))])]:
             mb = tk.Menubutton(bar,text=title,bg=SIDE,fg=FG,activebackground="#343434",activeforeground="white",
                                relief="flat",bd=0,padx=9)
@@ -371,6 +373,13 @@ class Viewer:
         self.tabname=label(self.tabframe,"",bg=BG,font=("Segoe UI",-15,"italic"))
         self.tabname.pack(side="left")
         label(self.tabframe,"×",self.close_file,bg=BG,padx=12).pack(side="left")
+        self.console_panel = ttk.Notebook(self.work)
+        self.shell_console = Console(self.console_panel, SIDE, FG)
+        self.run_console = Console(self.console_panel, SIDE, FG)
+        self.console_panel.add(self.shell_console, text="PowerShell")
+        self.console_panel.add(self.run_console, text="Python Run")
+        self.console_panel.bind("<<NotebookTabChanged>>", self.console_tab_changed)
+        root.bind("<F6>", self.run_python)
         self.crumb=label(self.work,"",bg=BG,anchor="w",compound="left",padx=20)
         self.pdf = PdfPreview(self.work, BG, FG)
         self.image_panel=tk.Label(self.work,bg=BG,bd=0)
@@ -550,8 +559,57 @@ class Viewer:
             self.refresh_feedback("Transfer in progress. Close after it finishes.")
             return
         if self.can_leave():
+            self.shell_console.close_process()
+            self.run_console.close_process()
             remember_folder(self.folder)
             self.root.destroy()
+
+    def focus_console(self, _event=None):
+        if self.console_panel.winfo_manager():
+            console = self.console_panel.nametowidget(self.console_panel.select())
+            console.output.focus_set()
+
+    def console_tab_changed(self, _event):
+        if (self.console_panel.winfo_manager() and self.console_panel.select() == str(self.shell_console)
+                and self.shell_console.screen is None):
+            self.start_shell()
+        self.focus_console()
+
+    def start_shell(self):
+        self.shell_console.start(["powershell.exe", "-NoLogo", "-NoProfile"], self.folder)
+
+    def show_console(self, console):
+        if not self.console_panel.winfo_manager():
+            self.console_panel.pack(side="bottom", fill="x", before=self.work.pack_slaves()[0])
+        self.console_panel.select(console)
+        self.console_panel.after_idle(self.focus_console)
+
+    def toggle_terminal(self):
+        if self.console_panel.winfo_manager():
+            self.console_panel.pack_forget()
+            self.code.focus_set()
+        else:
+            self.open_terminal()
+
+    def open_terminal(self):
+        self.show_console(self.shell_console)
+        if not self.shell_console.running():
+            self.start_shell()
+
+    def run_python(self, _event=None):
+        path = self.path
+        if path is None or path.suffix.lower() not in {".py", ".pyw"} or not path.is_file():
+            self.refresh_feedback("Open a Python file to run it.")
+        elif self.run_console.running():
+            self.show_console(self.run_console)
+            self.refresh_feedback("A Python file is running. Press Ctrl+C in Python Run to stop it.")
+        elif not self.editable or self.save():
+            self.show_console(self.run_console)
+            python = Path(sys.executable)
+            if python.name.lower() == "pythonw.exe":
+                python = python.with_name("python.exe")
+            self.run_console.start([str(python), "-u", str(path)], path.parent, heading=f"Running {path.name}")
+        return "break"
 
     def deactivate(self, keep_pdf=False):
         if not keep_pdf:

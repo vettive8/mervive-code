@@ -17,7 +17,7 @@ With 64-bit Python 3.12 and Tkinter installed, run these commands in PowerShell:
 ```powershell
 git clone https://github.com/vettive8/mervive-code.git
 cd mervive-code
-python -m pip install Pillow Pygments pypdfium2 tkinterdnd2 "Send2Trash[nativeLib]"
+python -m pip install Pillow Pygments pypdfium2 tkinterdnd2 pywinpty pyte "Send2Trash[nativeLib]"
 python viewer.pyw .
 ```
 
@@ -35,6 +35,12 @@ Scroll continuously through PDFs in the editor. The scrollbar spans the whole do
 Mervive opens text files up to 1 MiB for editing when their encoding and line endings support a safe round trip. Larger files open as previews. The folder tree expands in place, so you can inspect a nested file and keep the rest of the project in view.
 
 Click an Explorer row and press **Delete** to move the selected file or folder to the Windows Recycle Bin. Right-click a row to open or expand it, copy its path, or delete it.
+
+## Run Python and use PowerShell
+
+Open a Python file and press **F6** or choose **Run → Run Python File**. Mervive saves the file and runs it from its containing folder with the Python installation that starts Mervive. Output and keyboard input appear in **Python Run**. Press **Ctrl+C** there to interrupt the script.
+
+Choose **Run → Open PowerShell** to open a separate shell in the project folder. Use **View → Toggle Terminal** to hide or show the panel. **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes into the active terminal.
 
 ## Explorer views
 
