@@ -38,7 +38,7 @@ Click an Explorer row and press **Delete** to move the selected file or folder t
 
 ## Play a code tour
 
-Open a tour from **File → Open Code Tour…** or select its file in Explorer. **Play** advances automatically. **Previous** and **Next** let you inspect each step at your own pace. **Replay** starts the tour from the first step.
+Open a tour from **File → Open Code Tour…** or select its file in Explorer. Mervive Tour Player opens as a separate floating window alongside a dedicated Mervive Code window. **Play** advances automatically. **Previous** and **Next** let you inspect each step at your own pace. **Replay** starts the tour from the first step. Close the player to clear the highlight and keep the code window open. You can also launch the player directly with `pythonw tour_player.pyw`.
 
 To create a tour, save a text file named `walkthrough.codetour.json` in your project. Each step opens a relative path inside the tour folder and highlights the lines containing its exact, unique anchor text. Use a multiline anchor to highlight a block. Tours display captions and source code.
 
