@@ -2,6 +2,7 @@ from pathlib import Path
 from pdf_preview import PdfPreview
 from integrated_console import Console
 import run_config
+from code_tour import CodeTour, is_tour
 import json
 from explorer_drop import transfer_dropped_items
 from concurrent.futures import ThreadPoolExecutor
@@ -235,7 +236,7 @@ class Viewer:
             self.brand = ImageTk.PhotoImage(artwork.ico.getimage((20, 20)))
         label(bar, "", self.choose_file, image=self.brand).pack(side="left", fill="y", padx=12)
         for title, actions in [
-            ("File", [("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Save", self.save), ("Close File", self.close_file)]),
+            ("File", [("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Open Code Tour…", lambda: self.code_tour.choose()), ("Save", self.save), ("Close File", self.close_file)]),
             ("Edit", [("Undo", lambda: self.history("undo")), ("Redo", lambda: self.history("redo")), ("Cut", lambda: self.code.event_generate("<<Cut>>")), ("Paste", lambda: self.code.event_generate("<<Paste>>")), ("Copy", lambda: self.code.event_generate("<<Copy>>")), ("Find…", self.open_find)]),
             ("Selection", [("Select All", lambda: self.code.tag_add("sel","1.0","end-1c"))]),
             ("View", [("Toggle Explorer", self.toggle_sidebar), ("Toggle Terminal", self.toggle_terminal)]),
@@ -420,6 +421,7 @@ class Viewer:
         root.bind("<Control-s>", lambda _: (self.save(), "break")[1])
         self.code.configure(tabs=(self.code.tk.call("font","measure",self.code.cget("font"),"    "),))
         self.code.grid(row=0,column=1,sticky="nsew")
+        self.code_tour = CodeTour(self)
         self.mini=tk.Canvas(body,width=112,bg=BG,highlightthickness=0)
         self.mini.grid(row=0,column=2,sticky="ns")
         self.mini.bind("<Button-1>",self.map_click)
@@ -1364,6 +1366,9 @@ class Viewer:
         return True
 
     def show(self, path, *, reload=False, focus_editor=True):
+        if is_tour(path):
+            self.code_tour.open(path)
+            return
         if path.suffix.lower() in (".mp3", ".mp4", ".wav"):
             try:
                 os.startfile(path, "open")

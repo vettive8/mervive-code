@@ -36,6 +36,27 @@ Mervive opens text files up to 1 MiB for editing when their encoding and line en
 
 Click an Explorer row and press **Delete** to move the selected file or folder to the Windows Recycle Bin. Right-click a row to open or expand it, copy its path, or delete it.
 
+## Play a code tour
+
+Open a tour from **File → Open Code Tour…** or select its file in Explorer. **Play** advances automatically. **Previous** and **Next** let you inspect each step at your own pace. **Replay** starts the tour from the first step.
+
+To create a tour, save a text file named `walkthrough.codetour.json` in your project. Each step opens a relative path inside the tour folder and highlights the lines containing its exact, unique anchor text. Use a multiline anchor to highlight a block. Tours display captions and source code.
+
+```json
+{
+  "version": 1,
+  "title": "How the app starts",
+  "steps": [
+    {
+      "file": "app.py",
+      "anchor": "def main():",
+      "text": "The entry point sets up the application.",
+      "seconds": 10
+    }
+  ]
+}
+```
+
 ## Run a project or active file
 
 **Run → Edit Run Configurations** opens or creates `.mervive-run.json` in the project folder. Replace the starter command with the executable and arguments you normally use. Press **F6** to run the first configuration, or pick another under **Run → Run Configuration**. F6 repeats that selection while the project stays open. Mervive saves the active editor file before running.
