@@ -1,0 +1,11 @@
+{
+  "chrome": "#0e0e0e",
+  "selected": "#37393d",
+  "hover": "#303030",
+  "ink": "#eceef1",
+  "muted": "#a1a6ae",
+  "accent": "#78dfc4",
+  "captionHeight": 30,
+  "windowButtonWidth": 44,
+  "tabHeight": 37
+}

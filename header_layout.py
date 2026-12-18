@@ -1,13 +1,12 @@
-"""Composable desktop header. The OS always owns the window caption."""
+"""Composable desktop header. Shared Graphite navigation."""
 
+from desktop_style import CHROME as DARK, HOVER, INK
 import json
 import os
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-DARK = "#181818"
-INK = "#dee5ec"
 LAYOUTS = {
     "Original": (False, False),
     "Menus visible": (False, True),
@@ -91,7 +90,7 @@ class Header:
             bg=DARK,
             fg=INK,
             cursor="hand2",
-            activebackground="#303030",
+            activebackground=HOVER,
             activeforeground="white",
             font=("Segoe UI", -15),
         )

@@ -26,6 +26,15 @@ footer{padding:0 0 36px}header b{font-weight:600}
 </style></head>
 <body><header><span class="mark">M</span><b>Design Studio</b><span class="dim">/</span><span id="projectName"></span><a id="repo" class="push">GitHub ↗</a><a id="diff">Compare commits ↗</a></header>
 <main><div class="row"><h1 id="component"></h1><small id="frame" class="push"></small></div>
+<details id="graphite" style="margin:14px 0 22px">
+<summary class="mint" style="cursor:pointer">Graphite · Mervive Browser and Code</summary>
+<p>Code now uses the Browser’s graphite title bar and tab colors throughout the workspace. The active file has the same gray background in Explorer and the tab row. Reader themes stay independent.</p>
+<article><div class="label">Before · blue selection and tab line</div>
+<div class="viewport"><img loading="lazy" src="stack-before.png" alt="Mervive Code before unifying navigation colors"></div>
+<div class="label">After · Graphite navigation</div>
+<div class="viewport"><img loading="lazy" src="stack-after.png" alt="Graphite workspace with matching selected tab and Explorer row"></div></article>
+<small>Matched test windows with sample documents · <a href="../graphite.json">Desktop colors and dimensions</a> · <a href="https://github.com/vettive8/mervive-code/tree/dd275d94600c88a3a8fe630638445e3a189f5dd3">Previous version</a></small>
+</details>
 <details style="margin:14px 0 22px" id="reading-position">
 <summary class="mint" style="cursor:pointer">Markdown · reading position</summary>
 <p>Drag the bottom slider in each pane to move the text without changing its line breaks. Double-click to center. In Flow, move the pointer to the bottom edge.</p>
@@ -104,5 +113,5 @@ $('export').onclick=()=>{
 }
 try{const [i,n]=JSON.parse(localStorage.getItem(key));if(v[i]){selected=i;$('notes').value=n}}catch{}
 choose(selected)
-if(location.hash==="#caption")$("caption").open=true
+if(location.hash==="#caption" || location.hash==="#graphite") $(location.hash.slice(1)).open=true
 </script></body></html>

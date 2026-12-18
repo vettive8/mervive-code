@@ -1,5 +1,6 @@
 """Graphite caption for the Windows editor. Preserve the native resizable frame."""
 
+from desktop_style import CHROME as GRAPHITE, MUTED, HOVER, ACCENT, CAPTION_HEIGHT, BUTTON_WIDTH
 import ctypes
 from ctypes import wintypes
 import tkinter as tk
@@ -48,8 +49,6 @@ u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
 u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 WS_THICKFRAME = 0x00040000
 WS_CAPTION = 0x00C00000
-GRAPHITE = "#0e0e0e"
-MUTED = "#a0a5ac"
 
 
 class Caption:
@@ -62,7 +61,7 @@ class Caption:
         self.restore_frame = None
         self.job = None
         self.native = tk.BooleanVar(root, setting.exists())
-        self.frame = tk.Frame(root, bg=GRAPHITE, height=30)
+        self.frame = tk.Frame(root, bg=GRAPHITE, height=CAPTION_HEIGHT)
         self.frame.pack_propagate(False)
         self.buttons = {}
         for name, glyph, action in [
@@ -71,10 +70,10 @@ class Caption:
             ("Minimize", "\ue921", root.iconify),
             ("Pin", "\ue718", self.pin),
         ]:
-            area = tk.Frame(self.frame, width=44 if name != "Pin" else 34, bg=GRAPHITE)
+            area = tk.Frame(self.frame, width=BUTTON_WIDTH if name != "Pin" else 34, bg=GRAPHITE)
             area.pack(side="right", fill="y")
             area.pack_propagate(False)
-            hot = "#c42b1c" if name == "Close" else "#303030"
+            hot = "#c42b1c" if name == "Close" else HOVER
             button = tk.Button(
                 area,
                 text=glyph,
@@ -219,7 +218,7 @@ class Caption:
                 else [file.name]
             )
         label = "   /   ".join(parts)
-        item = c.create_text(0, 15, text=label, fill="#c9cdd2", font=("Segoe UI", -13))
+        item = c.create_text(0, CAPTION_HEIGHT // 2, text=label, fill="#c9cdd2", font=("Segoe UI", -13))
         left = 144 if width > 370 else 34
         while len(parts) > 1 and c.bbox(item)[2] - c.bbox(item)[0] > width - left - 14:
             parts.pop(0)
@@ -237,7 +236,7 @@ class Caption:
             text="\ue923" if self.root.state() == "zoomed" else "\ue922"
         )
         self.buttons["Pin"].config(
-            fg="#78dfc4" if self.root.attributes("-topmost") else MUTED
+            fg=ACCENT if self.root.attributes("-topmost") else MUTED
         )
 
     def drag(self, event):

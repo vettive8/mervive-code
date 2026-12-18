@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
+from desktop_style import CHROME, SELECTED, CAPTION_HEIGHT, TAB_HEIGHT
 from header_layout import LAYOUTS
 
 app = runpy.run_path("viewer.pyw")
@@ -45,6 +46,12 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
         v.header.choice.set(name)
         v.header.save()
         settle()
+        for widget in (v.caption.frame, v.header.bar, v.header.tabs, v.reader.bar,
+                       v.header.tools, v.sidebar, v.workspace.strip, v.crumb_row):
+            assert widget.cget("bg") == CHROME, widget
+        assert v.tabframe.cget("bg") == v.tabname.cget("bg") == SELECTED
+        assert v.caption.frame.winfo_height() == CAPTION_HEIGHT
+        assert v.header.tabs.winfo_height() == TAB_HEIGHT
         assert bool(v.header.hamburger.winfo_ismapped()) == collapsed
         assert bool(v.crumb_row.winfo_ismapped()) != compact
         assert v.code.get("1.0", "end-1c") == draft

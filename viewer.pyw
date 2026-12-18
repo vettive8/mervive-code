@@ -24,6 +24,7 @@ import tempfile
 from time import perf_counter
 from PIL import Image, ImageDraw, ImageTk
 import tkinter as tk
+from desktop_style import CHROME as SIDE, SELECTED, HOVER, INK, ACCENT, TAB_HEIGHT
 from mervive_scrollbar import MerviveScrollbar
 from tkinter import filedialog, messagebox, ttk
 
@@ -31,7 +32,7 @@ from pygments.lexers import get_lexer_for_filename
 from pygments.token import Comment, Keyword, Literal, Name, Operator, String
 from pygments.util import ClassNotFound
 
-BG, SIDE, FG, DIM, BLUE = "#1f1f1f", "#181818", "#cccccc", "#858585", "#0078d4"
+BG, FG, DIM = "#1f1f1f", "#cccccc", "#858585"
 COLORS = [(Comment, "#6a9955"), (String.Regex, "#d16969"), (String, "#ce9178"),
           (Literal.Number, "#b5cea8"), (Keyword.Declaration, "#569cd6"), (Keyword, "#c586c0"),
           (Name.Function, "#dcdcaa"), (Name.Class, "#4ec9b0"), (Name, "#9cdcfe"), (Operator, "#d4d4d4")]
@@ -269,7 +270,7 @@ class Viewer:
             ("Run", []),
             ("Git", [("Changes and history", lambda: GitPanel(self.root, self.folder))]),
             ("Go", [("Parent Folder", lambda: self.browse(self.folder.parent))])]:
-            mb = tk.Menubutton(bar,text=title,bg=SIDE,fg=FG,activebackground="#343434",activeforeground="white",
+            mb = tk.Menubutton(bar,text=title,bg=SIDE,fg=FG,activebackground=HOVER,activeforeground="white",
                                relief="flat",bd=0,padx=9)
             menu=tk.Menu(mb,tearoff=False,bg=SIDE,fg=FG)
             for caption,action in actions: menu.add_command(label=caption,command=action)
@@ -300,14 +301,14 @@ class Viewer:
             row.pack(fill="x")
             row.pack_propagate(False)
             icon = ImageTk.PhotoImage(activity_icon(name))
-            btn = tk.Button(row, image=icon, command=command, bg=SIDE, activebackground="#343434",
+            btn = tk.Button(row, image=icon, command=command, bg=SIDE, activebackground=HOVER,
                             relief="flat", bd=0, highlightthickness=0, cursor="hand2", takefocus=True)
             btn.image = icon
             btn.place(relx=.5, rely=.5, anchor="center", width=38, height=38)
             self.rail_buttons[name] = btn
-            btn.bind("<Enter>", lambda e: e.widget.config(bg="#343434"))
+            btn.bind("<Enter>", lambda e: e.widget.config(bg=HOVER))
             btn.bind("<Leave>", lambda e: self.refresh_activity())
-        self.pane = tk.PanedWindow(main, orient="horizontal", bg="#1c1c1c", sashwidth=WIDTH, sashcursor="sb_h_double_arrow", bd=0)
+        self.pane = tk.PanedWindow(main, orient="horizontal", bg=SIDE, sashwidth=WIDTH, sashcursor="sb_h_double_arrow", bd=0)
         self.pane.pack(fill="both",expand=True)
         self.sidebar=tk.Frame(self.pane,bg=SIDE)
         self.sidebar_divider = Divider(self.pane,self.sidebar,folder_setting().with_name("explorer-width.json"),374)
@@ -317,7 +318,7 @@ class Viewer:
         header.pack(fill="x")
         header.pack_propagate(False)
         label(header,"Explorer",font=("Segoe UI",-15,"bold"),padx=24).pack(side="left",fill="y")
-        options = tk.Menubutton(header,text="⋯",bg=SIDE,fg=FG,activebackground="#303030",
+        options = tk.Menubutton(header,text="⋯",bg=SIDE,fg=FG,activebackground=HOVER,
                                 activeforeground="white", relief="flat", bd=0)
         options.pack(side="right",padx=14)
         actions = tk.Menu(options,tearoff=False,bg=SIDE,fg=FG)
@@ -387,10 +388,10 @@ class Viewer:
         self.drag_popup.transient(root)
         self.drag_popup.attributes("-disabled", True)
         self.drag_badge = tk.Label(self.drag_popup, bg="#17394e", fg="#e5f3ff", padx=8, pady=2,
-                                   highlightthickness=1, highlightbackground=BLUE, bd=0)
+                                   highlightthickness=1, highlightbackground=ACCENT, bd=0)
         self.drag_badge.pack()
-        self.files.tag_configure("drop-destination", background="#18455d", foreground="white")
-        self.drop_line = tk.Frame(self.files, height=2, bg=BLUE)
+        self.files.tag_configure("drop-destination", background=SELECTED, foreground="white")
+        self.drop_line = tk.Frame(self.files, height=2, bg=ACCENT)
         self.files.bind("<ButtonPress-1>", self.start_reorder)
         self.files.bind("<B1-Motion>", self.drag_reorder)
         self.files.bind("<ButtonRelease-1>", self.finish_reorder)
@@ -413,17 +414,16 @@ class Viewer:
         self.loaded_folders = set()
         self.work=tk.Frame(self.pane,bg=BG)
         self.pane.add(self.work,stretch="always",minsize=270)
-        tabs=tk.Frame(self.work,bg=SIDE,height=37)
+        tabs=tk.Frame(self.work,bg=SIDE,height=TAB_HEIGHT)
         tabs.pack(fill="x")
         tabs.pack_propagate(False)
         self.workspace = Workspace(self,tabs)
-        self.tabframe=tk.Frame(tabs,bg=BG,highlightthickness=0)
-        tk.Frame(self.tabframe,bg=BLUE,height=1).pack(fill="x")
-        self.tabicon=label(self.tabframe,"",fg="#e8b63c",bg=BG,padx=10)
+        self.tabframe=tk.Frame(tabs,bg=SELECTED,highlightthickness=0)
+        self.tabicon=label(self.tabframe,"",fg="#e8b63c",bg=SELECTED,padx=10)
         self.tabicon.pack(side="left",padx=(12,5))
-        self.tabname=label(self.tabframe,"",bg=BG,font=("Segoe UI",-15,"italic"))
+        self.tabname=label(self.tabframe,"",bg=SELECTED,fg=INK,font=("Segoe UI Semibold",-15))
         self.tabname.pack(side="left")
-        label(self.tabframe,"×",self.close_file,bg=BG,padx=12).pack(side="left")
+        label(self.tabframe,"×",self.close_file,bg=SELECTED,padx=12).pack(side="left")
         self.console_panel = ttk.Notebook(self.work)
         self.shell_console = Console(self.console_panel, SIDE, FG)
         self.run_console = Console(self.console_panel, SIDE, FG)
@@ -431,11 +431,11 @@ class Viewer:
         self.console_panel.add(self.run_console, text="Run")
         self.console_panel.bind("<<NotebookTabChanged>>", self.console_tab_changed)
         root.bind("<F6>", self.run_project)
-        self.crumb_row = tk.Frame(self.work, bg=BG)
+        self.crumb_row = tk.Frame(self.work, bg=SIDE)
         for text, action in [("Split", self.workspace.split), ("Git", lambda: GitPanel(root,self.folder)),
                              ("New file", self.workspace.create)]:
-            label(self.crumb_row, text, action, bg=BG, fg="#c3cbd6", padx=12).pack(side="right",fill="y")
-        self.crumb=label(self.crumb_row,"",bg=BG,anchor="w",compound="left",padx=20)
+            label(self.crumb_row, text, action, bg=SIDE, fg="#c3cbd6", padx=12).pack(side="right",fill="y")
+        self.crumb=label(self.crumb_row,"",bg=SIDE,anchor="w",compound="left",padx=20)
         self.crumb.pack(side="left", fill="x", expand=True)
         self.pdf = PdfPreview(self.work, BG, FG)
         self.image_panel=tk.Label(self.work,bg=BG,bd=0)
@@ -462,7 +462,7 @@ class Viewer:
         style.layout("Explorer.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         style.layout("Explorer.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
             ("Treeitem.image", {"side": "left"}), ("Treeitem.text", {"side": "left"})]})])
-        style.map("Explorer.Treeview", background=[("selected", "#04395e")],
+        style.map("Explorer.Treeview", background=[("selected", SELECTED)],
                   foreground=[("selected", "#ffffff")])
         self.vertical = vertical = MerviveScrollbar(body, surface=BG, command=lambda *args: self.code.yview(*args))
         vertical.grid(row=0, column=3, sticky="ns")
@@ -512,7 +512,7 @@ class Viewer:
     def refresh_activity(self):
         visible = str(self.sidebar) in map(str, self.pane.panes())
         for name, button in self.rail_buttons.items():
-            button.config(bg="#303030" if name == "Explorer" and visible else SIDE)
+            button.config(bg=SELECTED if name == "Explorer" and visible else SIDE)
 
     def toggle_sidebar(self):
         if str(self.sidebar) in map(str, self.pane.panes()):
@@ -856,7 +856,7 @@ class Viewer:
             return
         for path, active in ((self.drop_highlight, False), (destination, True)):
             if path == self.folder:
-                self.folder_label.config(bg="#18455d" if active else SIDE)
+                self.folder_label.config(bg=SELECTED if active else SIDE)
             elif path and self.files.exists(str(path)):
                 tags = list(self.files.item(str(path), "tags"))
                 tags = [tag for tag in tags if tag != "drop-destination"]

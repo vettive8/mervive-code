@@ -1,5 +1,6 @@
 """Document tabs and project actions for Mervive Code."""
 
+from desktop_style import CHROME, HOVER, INK, TAB_HEIGHT
 import os
 from pathlib import Path
 import tkinter as tk
@@ -32,7 +33,7 @@ class Workspace:
         self.buffers = {}
         self.paths = []
         self.pin = None
-        self.strip = tk.Frame(tabs, bg="#181818")
+        self.strip = tk.Frame(tabs, bg=CHROME)
         self.strip.pack(side="left", fill="both", expand=True)
         self.menu = tk.Menu(tabs, tearoff=False, bg="#202124", fg="white")
         root = editor.root
@@ -64,11 +65,11 @@ class Workspace:
             tk.Button(
                 self.strip,
                 text="▾",
-                command=self.popup,
+                command=self.popup, activebackground=HOVER, activeforeground=INK,
                 relief="flat",
                 bd=0,
-                bg="#181818",
-                fg="#cccccc",
+                bg=CHROME,
+                fg=INK,
             ).pack(side="right", fill="y")
         for p in self.paths:
             if p == v.path:
@@ -79,17 +80,17 @@ class Workspace:
                 self.strip,
                 text=p.name + suffix,
                 command=lambda p=p: v.show(p),
-                bg="#181818",
+                bg=CHROME,
                 fg="#b9bec6",
                 relief="flat",
                 bd=0,
                 padx=12,
-                activebackground="#303030",
+                activebackground=HOVER,
                 activeforeground="white",
             ).pack(side="left", fill="y")
 
     def popup(self):
-        self.menu.tk_popup(self.strip.winfo_rootx(), self.strip.winfo_rooty() + 37)
+        self.menu.tk_popup(self.strip.winfo_rootx(), self.strip.winfo_rooty() + TAB_HEIGHT)
 
     def park(self):
         v = self.v
@@ -280,22 +281,22 @@ class Workspace:
             return
         r.set_flow(False)
         src = r.text if r.active else v.code
-        self.pin = panel = tk.Frame(v.pane, bg="#181818")
+        self.pin = panel = tk.Frame(v.pane, bg=CHROME)
         default = max(180, v.work.winfo_width() // 2)
         self.pin_divider = Divider(v.pane,panel,v.reader.settings.with_name("reference-width.json"),default)
         width = max(180,min(self.pin_divider.preferred(),v.work.winfo_width()-280))
         v.pane.add(panel,before=v.work,width=width,minsize=180)
-        head = tk.Frame(panel, bg="#181818", height=37)
+        head = tk.Frame(panel, bg=CHROME, height=TAB_HEIGHT)
         head.pack(fill="x")
         head.pack_propagate(False)
         tk.Button(
-            head, text="×", command=self.split, bg="#181818", fg="white", bd=0, padx=12
+            head, text="×", command=self.split, bg=CHROME, fg=INK, activebackground=HOVER, activeforeground=INK, bd=0, padx=12
         ).pack(side="right", fill="y")
         tk.Label(
             head,
             text="Reference   /   " + v.path.name,
-            bg="#181818",
-            fg="#cccccc",
+            bg=CHROME,
+            fg=INK,
             padx=14,
         ).pack(side="left", fill="y")
         text = tk.Text(

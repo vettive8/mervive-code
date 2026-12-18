@@ -1,5 +1,6 @@
 """Resizable dividers for the Explorer and pinned reference panes."""
 
+from desktop_style import CHROME
 import json
 import tkinter as tk
 
@@ -13,7 +14,7 @@ class Divider(tk.Canvas):
             width=WIDTH,
             bd=0,
             highlightthickness=0,
-            bg="#1c1c1c",
+            bg=CHROME,
             cursor="sb_h_double_arrow",
             takefocus=True,
         )

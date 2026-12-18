@@ -1,4 +1,5 @@
 """Offline Markdown view. The editor remains the only writable document."""
+from desktop_style import CHROME, HOVER, INK, MUTED
 import bisect
 import json
 import re
@@ -138,7 +139,7 @@ class Reader:
         self.tabs = tabs
         # The same widgets can cover either the editor body or the whole window.
         self.frame = tk.Frame(editor.root)
-        self.bar = tk.Frame(editor.root, bg="#181818")
+        self.bar = tk.Frame(editor.root, bg=CHROME)
         self.text = w = tk.Text(self.frame, wrap="word", borderwidth=0, highlightthickness=0,
                                 cursor="xterm", state="disabled", pady=18, selectbackground="#305f80")
         self.scroll = MerviveScrollbar(self.frame, surface=THEMES["Night"][0], command=w.yview)
@@ -157,7 +158,7 @@ class Reader:
         self.headings.configure(yscrollcommand=nav_scroll.set)
         self.headings.pack(fill="both",expand=True)
         self.headings.bind("<<ListboxSelect>>",self.jump)
-        self.progress = tk.Label(self.bar, bg="#181818", fg="#abb7c4", width=5)
+        self.progress = tk.Label(self.bar, bg=CHROME, fg=MUTED, width=5)
         self.progress.pack(side="left")
 
         def scrolled(first, last):
@@ -191,13 +192,13 @@ class Reader:
         for title, action in [("Outline", self.toggle_outline), ("A−", lambda: self.style(-2)),
                               ("A+", lambda: self.style(2)), (self.theme, self.cycle), ("Source", self.toggle)]:
             b = tk.Button(self.bar, text=title, command=action, relief="flat", bd=0, padx=10,
-                          bg="#181818", fg="#dee5ec", activebackground="#32414c",
+                          bg=CHROME, fg=INK, activebackground=HOVER,
                           activeforeground="white", cursor="hand2", font=("Segoe UI", -14))
             b.pack(side="left", fill="y")
             self.controls.append(b)
         self.flow_button = tk.Button(self.bar, text="Flow   F11", command=self.toggle_flow,
-                                     bd=0, padx=12, bg="#181818", fg="#dee5ec",
-                                     activebackground="#32414c", activeforeground="white",
+                                     bd=0, padx=12, bg=CHROME, fg=INK,
+                                     activebackground=HOVER, activeforeground="white",
                                      cursor="hand2", font=("Segoe UI", -14))
         self.flow_button.pack(side="left", fill="y")
         editor.root.bind("<F11>", self.toggle_flow)
