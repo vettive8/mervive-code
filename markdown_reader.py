@@ -204,12 +204,12 @@ class Reader:
         self.active = False
 
     def open(self, path, focus):
-        if path.suffix.lower() not in (".md", ".markdown") or not focus:
+        if path.suffix.lower() not in (".md", ".markdown") or self.editor.tour_window:
             return
         self.path = path
         self.bar.pack(side="right", fill="y")
         target = self.positions.get(str(path), 1)
-        self.read(target if isinstance(target, int) else 1)
+        self.read(target if isinstance(target, int) else 1, focus)
 
     def toggle(self):
         if not self.path:
@@ -227,7 +227,7 @@ class Reader:
         self.editor.code.focus_set()
         self.editor.start = "1.0"
 
-    def read(self, target):
+    def read(self, target, focus=True):
         self.target = target
         self.active = True
         self.controls[-1].config(text="Source")
@@ -235,7 +235,8 @@ class Reader:
         self.frame.place(x=0, y=0, relwidth=1, relheight=1)
         self.frame.lift()
         w = self.text
-        w.focus_set()
+        if focus:
+            w.focus_set()
         self.lines, self.rows, self.tasks = [], [], {}
         self.outline.delete(0, "end")
         w.config(state="normal")

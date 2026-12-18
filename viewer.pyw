@@ -37,24 +37,39 @@ def folder_setting():
     return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Mervive Code" / "last-folder.txt"
 
 
-def startup_folder():
+def startup_session():
+    setting = folder_setting()
     try:
-        path = Path(folder_setting().read_text(encoding="utf-8"))
-        if path.is_absolute() and path.is_dir():
-            return path
+        data = json.loads(setting.with_name("session.json").read_text(encoding="utf-8"))
+        folder = Path(data["folder"])
+        if folder.is_absolute() and folder.is_dir():
+            name = data.get("file")
+            if isinstance(name, str) and name:
+                path = Path(name)
+                if (path.is_absolute() and path.is_file() and not is_tour(path)
+                        and path.suffix.lower() not in (".mp3", ".mp4", ".wav")):
+                    return folder, path
+            return folder, None
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    # Older installs saved just the project folder.
+    try:
+        folder = Path(setting.read_text(encoding="utf-8"))
+        if folder.is_absolute() and folder.is_dir():
+            return folder, None
     except (OSError, ValueError):
         pass
-    return Path.home()
+    return Path.home(), None
 
 
-def remember_folder(folder):
-    target = folder_setting()
+def remember_session(folder, path):
+    target = folder_setting().with_name("session.json")
     temporary = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False, mode="w", encoding="utf-8") as stream:
             temporary = Path(stream.name)
-            stream.write(str(folder))
+            json.dump({"folder": str(folder), "file": str(path) if path else None}, stream)
         temporary.replace(target)
     except OSError:
         if temporary:
@@ -204,6 +219,7 @@ class Viewer:
         root.geometry("1060x700")
         root.configure(bg=BG)
         self.path = None
+        self.tour_window = False
         self.run_selection = None
         self.editable = False
         self.render_job = None
@@ -523,7 +539,8 @@ class Viewer:
             self.shell_console.close_process()
             self.run_console.close_process()
             self.reader.remember()
-            remember_folder(self.folder)
+            if not self.tour_window:
+                remember_session(self.folder, self.path)
             self.root.destroy()
 
     def focus_console(self, _event=None):
@@ -1264,15 +1281,20 @@ class Viewer:
     def choose_file(self):
         if name := filedialog.askopenfilename(initialdir=self.folder):
             path = Path(name)
-            if path.is_relative_to(self.folder):
-                branch = self.folder
-                for part in path.parent.relative_to(self.folder).parts:
-                    branch /= part
-                    if self.files.exists(str(branch)):
-                        self.set_branch(str(branch), True)
-            else:
+            if not path.is_relative_to(self.folder):
                 self.browse(path.parent)
-            self.show(path)
+            self.reveal_document(path)
+
+    def reveal_document(self, path):
+        if path.is_relative_to(self.folder):
+            branch = self.folder
+            for part in path.parent.relative_to(self.folder).parts:
+                branch /= part
+                if self.files.exists(str(branch)):
+                    self.set_branch(str(branch), True)
+        self.show(path)
+        if self.path == path and self.files.exists(str(path)):
+            self.files.see(str(path))
 
     def choose_folder(self):
         if name := filedialog.askdirectory(initialdir=self.folder):
@@ -1478,17 +1500,23 @@ if __name__ == "__main__":
     root = TkinterDnD.Tk()
     root.iconbitmap(default=str(Path(__file__).with_name("mervive-code-sharp.ico")))
     tour_target = len(sys.argv) == 3 and sys.argv[1] == "--tour-target"
-    path = Path(sys.argv[2] if tour_target else sys.argv[1]).resolve() if len(sys.argv) > 1 else startup_folder()
-    if not tour_target and path.is_file() and is_tour(path):
+    if len(sys.argv) > 1:
+        target = Path(sys.argv[2] if tour_target else sys.argv[1]).resolve()
+        folder = target if target.is_dir() else target.parent
+        path = target if target.is_file() else None
+    else:
+        folder, path = startup_session()
+    if not tour_target and path and is_tour(path):
         root.withdraw()
         open_tour(root, path)
         root.destroy()
         sys.exit()
     app = Viewer(root)
-    app.browse(path if path.is_dir() else path.parent)
-    if path.is_file():
-        app.show(path)
+    app.tour_window = tour_target
+    app.browse(folder)
+    if path:
+        app.reveal_document(path)
     if tour_target:
         from tour_target import attach
-        attach(app, path)
+        attach(app, folder)
     root.mainloop()
