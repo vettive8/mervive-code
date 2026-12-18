@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, LOCALAPPDATA=d):
     render(v)
     v.reader.toggle_flow()
     v.root.update()
-    assert v.root.attributes("-fullscreen") and not v.reader.bar.winfo_ismapped()
+    assert v.caption.restore_frame is not None and not v.reader.bar.winfo_ismapped()
     assert v.reader.text.tag_cget("accent", "foreground") == v.reader.text.cget("fg")
     v.open_find()
     v.root.update()

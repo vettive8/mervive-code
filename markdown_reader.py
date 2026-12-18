@@ -238,16 +238,27 @@ class Reader:
             return
         root = self.editor.root
         self.editor.close_find()
+        # Do not force a full paint at WM_SIZE while panels still have their
+        # previous geometry. Finish layout before refreshing the child windows.
+        root.changing_flow = True
+        try:
+            self._layout_flow(enabled)
+            root.update_idletasks()
+        finally:
+            root.changing_flow = False
+            self.editor.caption.redraw()
+
+    def _layout_flow(self, enabled):
+        root = self.editor.root
+        self.editor.caption.fullscreen(enabled)
         self.flow = enabled
         if enabled:
             self.nav.pack_forget()
             self.position_bar.pack_forget()
-            self.window_state = root.state()
             self.bar.pack_forget()
             self.flow_button.config(text="Exit   Esc")
             self.scroll.pack_forget()
             self.frame.place(in_=root, x=0, y=0, relwidth=1, relheight=1)
-            root.attributes("-fullscreen", True)
         else:
             self.position_bar.place_forget()
             self.position_bar.pack(side="bottom", fill="x", before=self.text)
@@ -259,9 +270,6 @@ class Reader:
             self.scroll.place_forget()
             self.scroll.pack(before=self.text, side="right", fill="y")
             self.frame.place(in_=self.editor.body, x=0, y=0, relwidth=1, relheight=1)
-            root.attributes("-fullscreen", False)
-            if self.window_state in ("normal", "zoomed"):
-                root.state(self.window_state)
         self.editor.header.reader_layout()
         self.frame.lift()
         self.text.focus_set()

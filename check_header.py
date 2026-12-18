@@ -109,12 +109,29 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
     v.header.tools.menu.invoke(3)
     settle()
     assert not v.workspace.pin
-    v.reader.toggle_flow()
+    import ctypes
+    from graphite_caption import MonitorInfo, u
+
+    for state in ("normal", "zoomed"):
+        root.state(state)
+        settle()
+        hwnd = u.GetParent(root.winfo_id())
+        original = root.winfo_geometry()
+        for _ in range(3):
+            v.reader.toggle_flow()
+            settle()
+            assert v.reader.flow and u.GetParent(root.winfo_id()) == hwnd
+            info = MonitorInfo(ctypes.sizeof(MonitorInfo))
+            assert u.GetMonitorInfoW(u.MonitorFromWindow(hwnd, 2), ctypes.byref(info))
+            bounds = info.bounds
+            assert root.winfo_width() == bounds.right - bounds.left
+            assert root.winfo_height() == bounds.bottom - bounds.top
+            v.reader.toggle_flow()
+            settle()
+            assert not v.reader.flow and u.GetParent(root.winfo_id()) == hwnd
+            assert root.state() == state and root.winfo_geometry() == original, (root.state(),root.winfo_geometry())
+    root.state("normal")
     settle()
-    assert v.reader.flow
-    v.reader.toggle_flow()
-    settle()
-    assert not v.reader.flow
     caption = v.caption
     assert caption.frame.winfo_ismapped() and caption.frame.winfo_y() == 0
     caption.buttons["Pin"].invoke()

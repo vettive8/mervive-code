@@ -37,6 +37,16 @@ u.SetWindowPos.argtypes = [
     ctypes.c_int,
     wintypes.UINT,
 ]
+class MonitorInfo(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("bounds", wintypes.RECT),
+                ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+
+u.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+u.MonitorFromWindow.restype = wintypes.HANDLE
+u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
+u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+WS_THICKFRAME = 0x00040000
 WS_CAPTION = 0x00C00000
 GRAPHITE = "#0e0e0e"
 MUTED = "#a0a5ac"
@@ -49,6 +59,7 @@ class Caption:
         self.setting = setting
         self.configure_frame = configure_frame
         self.hwnd = u.GetParent(root.winfo_id())
+        self.restore_frame = None
         self.job = None
         self.native = tk.BooleanVar(root, setting.exists())
         self.frame = tk.Frame(root, bg=GRAPHITE, height=30)
@@ -101,13 +112,47 @@ class Caption:
         root.bind("<Configure>", self.schedule, add="+")
         self.sync()
 
+    def fullscreen(self, enabled):
+        # Tk's -fullscreen recreates the Windows wrapper. Resize it in place
+        # instead, keeping the maximize state, focus and underlying widgets.
+        if enabled == (self.restore_frame is not None):
+            return
+        hwnd = u.GetParent(self.root.winfo_id())
+        mask = WS_CAPTION | WS_THICKFRAME
+        style = u.GetWindowLongW(hwnd, -16)
+        if enabled:
+            previous = wintypes.RECT()
+            monitor = u.MonitorFromWindow(hwnd, 2)
+            info = MonitorInfo(ctypes.sizeof(MonitorInfo))
+            if not u.GetWindowRect(hwnd, ctypes.byref(previous)) or not u.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            self.restore_frame = previous, style & mask
+            bounds, bits = info.bounds, 0
+        else:
+            bounds, bits = self.restore_frame
+        u.SetWindowLongW(hwnd, -16, (style & ~mask) | bits)
+        # FRAMECHANGED | NOACTIVATE | NOZORDER | NOREDRAW
+        if not u.SetWindowPos(hwnd, 0, bounds.left, bounds.top,
+                              bounds.right - bounds.left, bounds.bottom - bounds.top, 0x3C):
+            error = ctypes.get_last_error()
+            u.SetWindowLongW(hwnd, -16, style)
+            if enabled:
+                self.restore_frame = None
+            raise ctypes.WinError(error)
+        if not enabled:
+            self.restore_frame = None
+
+    def redraw(self):
+        # INVALIDATE | ALLCHILDREN | UPDATENOW | FRAME
+        u.RedrawWindow(u.GetParent(self.root.winfo_id()), None, None, 0x0581)
+
     def schedule(self, event):
         if event.widget is self.root and self.job is None:
             self.job = self.root.after_idle(self.sync)
 
     def sync(self):
         self.job = None
-        if self.root.attributes("-fullscreen") or self.root.state() in (
+        if self.restore_frame is not None or self.root.state() in (
             "iconic",
             "withdrawn",
         ):
@@ -115,7 +160,6 @@ class Caption:
         hwnd = u.GetParent(self.root.winfo_id())
         if not hwnd:
             return
-        # Tk replaces its top-level HWND when leaving fullscreen.
         if self.hwnd != hwnd:
             self.editor.window_frame = self.configure_frame(self.root)
             self.hwnd = hwnd

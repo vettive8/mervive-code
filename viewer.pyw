@@ -120,7 +120,7 @@ def configure_window_frame(root):
 
     def request_repaint(event):
         nonlocal repaint_job
-        if event.widget is root and repaint_job is None:
+        if event.widget is root and repaint_job is None and not getattr(root, "changing_flow", False):
             repaint_job = root.after_idle(repaint)
 
     root.bind("<Map>", request_repaint, add="+")
@@ -205,7 +205,8 @@ def configure_window_frame(root):
             return 1
         if message == 0x0005 and key != 1:  # WM_SIZE, restored or maximized
             result = controls.DefSubclassProc(window, message, key, data)
-            user.RedrawWindow(window, None, None, 0x0185)
+            if not getattr(root, "changing_flow", False):
+                user.RedrawWindow(window, None, None, 0x0185)
             return result
         if message == 0x0082:  # WM_NCDESTROY
             ctypes.windll.gdi32.DeleteObject(brush)
