@@ -51,6 +51,32 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
     v.workspace.split()
     settle()
 
+    v.reader.toggle()
+    settle(lambda: v.reader.complete)
+    from mervive_scrollbar import ReadingPosition
+
+    ref = next(c for c in v.workspace.pin.winfo_children() if isinstance(c, ReadingPosition))
+    main = v.reader.position_bar
+    for bar in (ref, main):
+        assert bar.winfo_ismapped()
+        x, y = bar.winfo_width() // 2, bar.winfo_height() // 2
+        origin, width = bar.text.winfo_x(), bar.text.winfo_width()
+        bar.event_generate("<ButtonPress-1>", x=x, y=y)
+        bar.event_generate("<B1-Motion>", x=x + x // 2, y=y)
+        bar.event_generate("<ButtonRelease-1>", x=x + x // 2, y=y)
+        settle()
+        assert bar.text.winfo_x() > origin, (origin, bar.position, bar.get())
+        assert bar.text.winfo_width() == width
+        other = ref if bar is main else main
+        assert other.position == .5
+        bar.shift(.5)
+        settle()
+        assert bar.text.winfo_x() == origin
+        assert main.position == ref.position == .5
+
+    v.reader.toggle()
+    settle()
+
     def drag(divider, delta):
         pane = divider.left
         start = pane.winfo_width()

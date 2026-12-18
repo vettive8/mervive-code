@@ -3,7 +3,7 @@ import bisect
 import json
 import re
 import tkinter as tk
-from mervive_scrollbar import MerviveScrollbar
+from mervive_scrollbar import MerviveScrollbar, ReadingPosition
 import webbrowser
 from urllib.parse import unquote, urlsplit
 from tkinter import messagebox
@@ -172,7 +172,9 @@ class Reader:
             self.progress.config(text=f"{round(100*float(last))}%")
 
         w.config(yscrollcommand=scrolled)
-        w.bind("<Configure>", self.resize)
+        self.position_bar = ReadingPosition(w, THEMES["Night"][0], lambda: self.size * 48)
+        self.frame.bind("<Motion>", self.reveal_controls)
+        self.frame.bind("<Configure>", lambda e: self.position_bar.layout() if self.flow else None)
         w.bind("<Button-1>", self.click)
         for tag in ("box", "link","executable"):
             w.tag_bind(tag, "<Enter>", lambda e: w.config(cursor="hand2"))
@@ -239,6 +241,7 @@ class Reader:
         self.flow = enabled
         if enabled:
             self.nav.pack_forget()
+            self.position_bar.pack_forget()
             self.window_state = root.state()
             self.bar.pack_forget()
             self.flow_button.config(text="Exit   Esc")
@@ -246,6 +249,8 @@ class Reader:
             self.frame.place(in_=root, x=0, y=0, relwidth=1, relheight=1)
             root.attributes("-fullscreen", True)
         else:
+            self.position_bar.place_forget()
+            self.position_bar.pack(side="bottom", fill="x", before=self.text)
             self.sync_outline()
             self.toast.place_forget()
             self.bar.place_forget()
@@ -264,21 +269,22 @@ class Reader:
     def reveal_controls(self, event):
         if not self.flow or event.state & 0x100:
             return
+        x = event.x_root - self.frame.winfo_rootx()
         if event.y <= 8 and not self.editor.findbar.winfo_manager():
             self.bar.place(relx=.5, y=0, anchor="n", height=38)
             self.bar.lift()
         elif event.y > 48:
             self.bar.place_forget()
-        if event.x >= self.text.winfo_width() - 24:
+        if event.y >= self.frame.winfo_height() - 24:
+            self.position_bar.place(x=0, rely=1, anchor="sw", relwidth=1)
+            self.position_bar.lift()
+        else:
+            self.position_bar.place_forget()
+        if x >= self.frame.winfo_width() - 24:
             self.scroll.place(relx=1, anchor="ne", relheight=1)
             self.scroll.lift()
         else:
             self.scroll.place_forget()
-
-    def resize(self, event):
-        margin = max(18, (self.text.winfo_width() - self.size*48)//2)
-        if int(self.text.cget("padx")) != margin:
-            self.text.config(padx=margin)
 
     def cycle(self):
         names = list(THEMES)
@@ -291,6 +297,8 @@ class Reader:
         self.controls[-2].config(text=self.theme)
         self.size = s = max(14, min(30, self.size+delta))
         self.scroll.set_surface(bg)
+        self.frame.config(bg=bg)
+        self.position_bar.set_surface(bg)
         w.config(bg=bg, fg=fg, font=("Segoe UI", -s), spacing2=4, spacing3=6)
         for i, extra in enumerate([16, 10, 6, 4, 2, 0], 1):
             w.tag_configure(f"h{i}", font=("Segoe UI", -s-extra, "bold"), foreground=title,
@@ -317,11 +325,11 @@ class Reader:
         w.tag_configure("executable",foreground=accent,spacing1=14,spacing3=6,font=("Segoe UI Semibold",-s+2))
         w.tag_raise("sel")
         if w.winfo_width() > 1:
-            self.resize(None)
+            self.position_bar.layout()
 
     def sync_outline(self):
         if self.outline_open and self.anchors and not self.flow:
-            self.nav.pack(side="left",fill="y",before=self.text)
+            self.nav.pack(side="left",fill="y",before=self.position_bar)
         else:
             self.nav.pack_forget()
 

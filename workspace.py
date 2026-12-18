@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, simpledialog
-from mervive_scrollbar import MerviveScrollbar
+from mervive_scrollbar import MerviveScrollbar, ReadingPosition
 from pane_divider import Divider
 
 FIELDS = (
@@ -314,6 +314,7 @@ class Workspace:
         bar.pack(side="right", fill="y")
         text.config(yscrollcommand=bar.set)
         text.pack(fill="both", expand=True)
+        ReadingPosition(text, src.cget("bg"))
         text.insert("1.0", src.get("1.0", "end-1c"))
         if r.active and r.images:
             text.images = list(r.images)

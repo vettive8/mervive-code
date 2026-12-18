@@ -59,3 +59,45 @@ class MerviveScrollbar(ttk.Scrollbar):
     def set(self, first, last):
         super().set(first, last)
         self.state(["disabled"] if float(first) <= 0 and float(last) >= 1 else ["!disabled"])
+
+
+class ReadingPosition(MerviveScrollbar):
+    """Move a wrapped column within its margins without reflowing each drag."""
+
+    def __init__(self, text, surface, column=None):
+        super().__init__(text.master, surface=surface, orient="horizontal",
+                         command=self.move, takefocus=True)
+        self.text = text
+        self.column = column
+        self.position = .5
+        text.master.configure(bg=surface)
+        text.configure(padx=6)
+        self.pack(side="bottom", fill="x", before=text)
+        self.bind("<Configure>", self.layout)
+        self.bind("<Double-Button-1>", lambda e: self.shift(.5))
+        self.bind("<Left>", lambda e: self.shift(self.position - .05))
+        self.bind("<Right>", lambda e: self.shift(self.position + .05))
+        self.bind("<Home>", lambda e: self.shift(0))
+        self.bind("<End>", lambda e: self.shift(1))
+
+    def move(self, action, amount, units=None):
+        if action == "moveto":
+            self.shift(float(amount) / .75)
+        else:
+            self.shift(self.position + int(amount) * (.25 if units == "pages" else .05))
+
+    def shift(self, position):
+        self.position = max(0, min(1, position))
+        self.layout()
+        return "break"
+
+    def layout(self, event=None):
+        width = self.winfo_width() if self.winfo_manager() else self.master.winfo_width()
+        # Leave space for small adjustments even when the column fills a split.
+        travel = min(84, width // 10)
+        if self.column:
+            travel = max(travel, width - self.column() - 12)
+        left = round(travel * self.position)
+        self.text.pack_configure(padx=(left, travel - left))
+        start = .75 * self.position
+        self.set(start, start + .25)
