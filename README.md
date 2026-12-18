@@ -23,13 +23,31 @@ python viewer.pyw .
 
 The final dot opens this repository. Replace it with a quoted path to open another project or an individual file.
 
+## Work with several files
+
+Open a file from Explorer to add a tab. **Ctrl+Tab** cycles through tabs, **Ctrl+W** closes the current one and the dropdown shows full paths. Text tabs keep their own drafts and undo history. Closing the window prompts for unsaved work and restores the last active file on the next launch. Other tabs and the split are session-only.
+
+Choose **Split** or **Ctrl+\\** to pin a read-only snapshot on the left. The right pane can show source, another tab, or a new file. Close the reference with **×** and pin it again to refresh. To launch a lesson beside an example, run `python viewer.pyw --split curriculum.md Notes/README.md` with paths to your files.
+
+Use **Ctrl+N** for a new file in the project root. Right-click a folder or file for sibling and child creation commands. **F2** renames the selected Explorer item. Drag to move and hold Ctrl while dropping to copy.
+
+## Inspect changes with Git
+
+Open **Git → Changes and history** in a repository. Save text edits first. Working entries compare the saved file with the index. Stage selects the file for the next snapshot. Staged entries compare the index with the last commit. Unstage leaves the file on disk. Commit includes all staged files in the repository. Push is a separate confirmation and uses Git's configured remote. The panel shows the command, the last 40 commits and a bounded preview. Use Refresh after changes from another tool.
+
+## Run a Markdown example
+
+Fenced Python blocks labeled `python`, `py` or `python3` have a **Review & run Python** action. Edit the temporary copy and explicitly choose **Run Python** to see output in Run. This does not edit the lesson. Only run trusted examples. Python runs locally with your account's permissions, in the document directory, with isolated imports (`-I`) and a 12 KB input limit. It is not sandboxed. Use **Run → Stop Run** to interrupt it.
+
+Run `python -B check_session.py` and `python -B check_workspace.py` from the repository root on Windows for regression checks. The latter runs a fixed Python fixture and pushes to a disposable local Git remote.
+
 ## Read Markdown
 
 Opening or restoring a Markdown file at launch starts fullscreen Flow Mode. Markdown opened inside the IDE stays in the workspace. Press **F11** to toggle Flow Mode or **Esc** to leave it. Move to the top edge for reading controls and the right edge for the scrollbar. **Ctrl+mouse wheel** changes the text size. **Ctrl+F** opens search and **Esc** closes search first.
 
-Markdown opens in Reader. Use **Contents** to jump to a heading, **A− / A+** to resize text, and the theme button to cycle through Night, Paper and Sepia. Switch between Reader and Source with **Ctrl+Shift+M**. **Ctrl+F** searches the visible view. Click a checklist box to edit the draft and **Ctrl+S** to save. Reading positions and preferences are stored locally under %LOCALAPPDATA%/Mervive Code.
+Markdown opens in Reader. Use **Outline** for a docked heading list or the fullscreen heading menu, **A− / A+** to resize text, and the theme button to cycle through Night, Paper and Sepia. Switch between Reader and Source with **Ctrl+Shift+M**. **Ctrl+F** searches the visible view. Click a checklist box to edit the draft and **Ctrl+S** to save. Reading positions and preferences are stored locally under %LOCALAPPDATA%/Mervive Code.
 
-The reader displays raw HTML as text and images as descriptions. HTTP and HTTPS links open in your browser when clicked. The editor's 1 MiB preview limit also applies to Reader.
+The reader formats lists, highlights fenced code and pads table columns with monospaced text. It supports heading links, local document links and up to 24 local image previews inside the project. HTML stays literal and remote images stay as descriptions. HTTP and HTTPS links open in your browser when clicked. The editor's 1 MiB preview limit also applies to Reader.
 
 ## Open Markdown from Windows Explorer
 

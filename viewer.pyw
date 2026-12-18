@@ -1,3 +1,5 @@
+from workspace import Workspace
+from git_panel import GitPanel
 from pathlib import Path
 from pdf_preview import PdfPreview
 from markdown_reader import Reader
@@ -254,11 +256,12 @@ class Viewer:
             self.brand = ImageTk.PhotoImage(artwork.ico.getimage((20, 20)))
         label(bar, "", self.choose_file, image=self.brand).pack(side="left", fill="y", padx=12)
         for title, actions in [
-            ("File", [("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Open Code Tour…", lambda: open_tour(self.root)), ("Save", self.save), ("Close File", self.close_file)]),
+            ("File", [("New File…", lambda: self.workspace.create()), ("New Folder…", lambda: self.workspace.create(folder=True)), ("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Open Code Tour…", lambda: open_tour(self.root)), ("Save", self.save), ("Close File", self.close_file)]),
             ("Edit", [("Undo", lambda: self.history("undo")), ("Redo", lambda: self.history("redo")), ("Cut", lambda: self.code.event_generate("<<Cut>>")), ("Paste", lambda: self.code.event_generate("<<Paste>>")), ("Copy", lambda: self.code.event_generate("<<Copy>>")), ("Find…", self.open_find)]),
             ("Selection", [("Select All", lambda: self.code.tag_add("sel","1.0","end-1c"))]),
-            ("View", [("Toggle Explorer", self.toggle_sidebar), ("Toggle Terminal", self.toggle_terminal)]),
+            ("View", [("Pin / close reference", lambda: self.workspace.split()), ("Document outline", lambda: self.reader.toggle_outline()), ("Toggle Explorer", self.toggle_sidebar), ("Toggle Terminal", self.toggle_terminal)]),
             ("Run", []),
+            ("Git", [("Changes and history", lambda: GitPanel(self.root, self.folder))]),
             ("Go", [("Parent Folder", lambda: self.browse(self.folder.parent))])]:
             mb = tk.Menubutton(bar,text=title,bg=SIDE,fg=FG,activebackground="#343434",activeforeground="white",
                                relief="flat",bd=0,padx=9)
@@ -405,6 +408,7 @@ class Viewer:
         tabs=tk.Frame(self.work,bg=SIDE,height=37)
         tabs.pack(fill="x")
         tabs.pack_propagate(False)
+        self.workspace = Workspace(self,tabs)
         self.tabframe=tk.Frame(tabs,bg=BG,highlightthickness=0)
         tk.Frame(self.tabframe,bg=BLUE,height=1).pack(fill="x")
         self.tabicon=label(self.tabframe,"",fg="#e8b63c",bg=BG,padx=10)
@@ -419,7 +423,12 @@ class Viewer:
         self.console_panel.add(self.run_console, text="Run")
         self.console_panel.bind("<<NotebookTabChanged>>", self.console_tab_changed)
         root.bind("<F6>", self.run_project)
-        self.crumb=label(self.work,"",bg=BG,anchor="w",compound="left",padx=20)
+        self.crumb_row = tk.Frame(self.work, bg=BG)
+        for text, action in [("Split", self.workspace.split), ("Git", lambda: GitPanel(root,self.folder)),
+                             ("New file", self.workspace.create)]:
+            label(self.crumb_row, text, action, bg=BG, fg="#c3cbd6", padx=12).pack(side="right",fill="y")
+        self.crumb=label(self.crumb_row,"",bg=BG,anchor="w",compound="left",padx=20)
+        self.crumb.pack(side="left", fill="x", expand=True)
         self.pdf = PdfPreview(self.work, BG, FG)
         self.image_panel=tk.Label(self.work,bg=BG,bd=0)
         self.findbar=tk.Frame(root,bg=SIDE)
@@ -436,17 +445,7 @@ class Viewer:
         body.columnconfigure(1,weight=1)
         self.gutter=tk.Canvas(body,width=80,bg=BG,highlightthickness=0)
         self.gutter.grid(row=0,column=0,sticky="ns")
-        self.code=tk.Text(body,wrap="none",font=("Consolas",-17),bg=BG,fg="#d4d4d4",bd=0,
-                          selectbackground="#264f78",relief="flat",padx=6,pady=1,spacing3=3,
-                          state="disabled",highlightthickness=0)
-        self.code.configure(undo=True, maxundo=500, insertbackground=FG)
-        self.code.bind("<<Modified>>", self.changed)
-        self.code.bind("<Control-z>", lambda _: self.history("undo"))
-        self.code.bind("<Control-y>", lambda _: self.history("redo"))
-        self.code.bind("<Control-Shift-Z>", lambda _: self.history("redo"))
         root.bind("<Control-s>", lambda _: (self.save(), "break")[1])
-        self.code.configure(tabs=(self.code.tk.call("font","measure",self.code.cget("font"),"    "),))
-        self.code.grid(row=0,column=1,sticky="nsew")
         self.mini=tk.Canvas(body,width=112,bg=BG,highlightthickness=0)
         self.mini.grid(row=0,column=2,sticky="ns")
         self.mini.bind("<Button-1>",self.map_click)
@@ -457,9 +456,9 @@ class Viewer:
             ("Treeitem.image", {"side": "left"}), ("Treeitem.text", {"side": "left"})]})])
         style.map("Explorer.Treeview", background=[("selected", "#04395e")],
                   foreground=[("selected", "#ffffff")])
-        vertical = MerviveScrollbar(body, surface=BG, command=self.code.yview)
+        self.vertical = vertical = MerviveScrollbar(body, surface=BG, command=lambda *args: self.code.yview(*args))
         vertical.grid(row=0, column=3, sticky="ns")
-        horizontal = MerviveScrollbar(body, surface=BG, orient="horizontal", command=self.code.xview)
+        self.horizontal = horizontal = MerviveScrollbar(body, surface=BG, orient="horizontal", command=lambda *args: self.code.xview(*args))
         horizontal.grid(row=1, column=1, sticky="ew")
         self.welcome=tk.Frame(self.work,bg=BG)
         center=tk.Frame(self.welcome,bg=BG)
@@ -467,18 +466,35 @@ class Viewer:
         label(center,"⌁",bg=BG,fg="white",font=("Segoe UI Symbol",-54)).pack()
         label(center,"Mervive Code",bg=BG,font=("Segoe UI",-22)).pack(pady=12)
         label(center,"Open file     Ctrl + O",self.choose_file,bg=BG,fg=DIM).pack(pady=20)
+        self.make_buffer()
+        self.close_file()
+        self.start = "1.0"
+
+    def make_buffer(self):
+        self.code=tk.Text(self.body,wrap="none",font=("Consolas",-17),bg=BG,fg="#d4d4d4",bd=0,
+                          selectbackground="#264f78",relief="flat",padx=6,pady=1,spacing3=3,
+                          state="disabled",highlightthickness=0)
+        self.code.configure(undo=True, maxundo=500, insertbackground=FG)
+        self.code.bind("<<Modified>>", self.changed)
+        self.code.bind("<Control-z>", lambda _: self.history("undo"))
+        self.code.bind("<Control-y>", lambda _: self.history("redo"))
+        self.code.bind("<Control-Shift-Z>", lambda _: self.history("redo"))
+        self.code.configure(tabs=(self.code.tk.call("font","measure",self.code.cget("font"),"    "),))
+
+        self.attach_buffer()
+
+    def attach_buffer(self):
+        self.code.grid(row=0,column=1,sticky="nsew")
         def scrolled(first, last):
-            vertical.set(first, last)
+            self.vertical.set(first, last)
             self.draw_lines()
-        self.code.configure(yscrollcommand=scrolled, xscrollcommand=horizontal.set)
+        self.code.configure(yscrollcommand=scrolled, xscrollcommand=self.horizontal.set)
         self.code.bind("<Configure>", lambda _: self.draw_lines())
         for token, color in COLORS:
             self.code.tag_configure(str(token), foreground=color)
         self.code.tag_configure("match", background="#594628", foreground="#fff3c4")
         self.code.tag_configure("call",foreground="#dcdcaa")
         self.code.tag_configure("declaration",foreground="#569cd6")
-        self.close_file()
-        self.start = "1.0"
 
     def refresh_activity(self):
         visible = str(self.sidebar) in self.pane.panes()
@@ -519,7 +535,7 @@ class Viewer:
         return "break"
 
     def changed(self, event=None):
-        if not self.code.edit_modified():
+        if (event and event.widget != self.code) or not self.code.edit_modified():
             return
         self.code.edit_modified(False)
         if self.editable:
@@ -546,7 +562,7 @@ class Viewer:
         if self.transfer_job:
             self.refresh_feedback("Transfer in progress. Close after it finishes.")
             return
-        if self.can_leave():
+        if self.workspace.confirm_exit():
             self.shell_console.close_process()
             self.run_console.close_process()
             self.reader.remember()
@@ -692,7 +708,10 @@ class Viewer:
             return True
         temp = None
         try:
-            payload = self.bom + source.replace("\n", self.newline).encode(self.codec)
+            encoded = source.replace("\n", self.newline)
+            if self.final_crlf and encoded.endswith("\n"):
+                encoded = encoded[:-1] + "\r\n"
+            payload = self.bom + encoded.encode(self.codec)
             with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
                 temp = Path(stream.name)
                 stream.write(payload)
@@ -716,15 +735,14 @@ class Viewer:
         return True
 
     def close_file(self):
-        if self.can_leave():
-            self.clear_document()
+        self.workspace.close()
 
     def clear_document(self):
         self.deactivate()
         self.path=None
         self.image_panel.pack_forget()
         self.tabframe.pack_forget()
-        self.crumb.pack_forget()
+        self.crumb_row.pack_forget()
         self.body.pack_forget()
         self.findbar.pack_forget()
         self.welcome.pack(fill="both",expand=True)
@@ -1197,6 +1215,8 @@ class Viewer:
         self.root.after(50, finish)
 
     def follow_internal_transfer(self, source, target, action):
+        if action == MOVE:
+            self.workspace.moved(source,target)
         if action == MOVE and self.path and self.path.is_relative_to(source):
             previous = self.path
             self.path = target / previous.relative_to(source)
@@ -1249,6 +1269,10 @@ class Viewer:
         def copy_path():
             self.root.clipboard_clear()
             self.root.clipboard_append(str(path))
+        parent = path if path.is_dir() else path.parent
+        menu.add_command(label="New File…",command=lambda:self.workspace.create(parent))
+        menu.add_command(label="New Folder…",command=lambda:self.workspace.create(parent,True))
+        menu.add_command(label="Rename…",accelerator="F2",command=self.workspace.rename)
         menu.add_command(label="Copy path", command=copy_path)
         menu.add_separator()
         menu.add_command(label="Delete", accelerator="Del", command=self.delete_selected)
@@ -1262,6 +1286,9 @@ class Viewer:
         if len(selected) != 1:
             return "break"
         path = Path(selected[0])
+        if any(p != self.path and p.is_relative_to(path) for p in self.workspace.paths):
+            self.refresh_feedback("Close the other tabs inside this selection before deleting.")
+            return "break"
         affects_document = self.path is not None and self.path.is_relative_to(path)
         try:
             if path == self.folder or not path.parent.resolve().is_relative_to(self.folder.resolve()):
@@ -1280,7 +1307,11 @@ class Viewer:
             messagebox.showerror("Delete", str(exc), parent=self.root)
             return "break"
         if affects_document:
+            self.workspace.paths.remove(self.path)
             self.clear_document()
+            self.workspace.paint()
+            if self.workspace.paths:
+                self.show(self.workspace.paths[-1])
         self.refresh_workspace()
         self.files.focus_set()
         return "break"
@@ -1323,15 +1354,15 @@ class Viewer:
     def display_header(self,path):
         self.path=path
         self.welcome.pack_forget()
-        self.tabframe.pack(side="left",fill="y")
+        self.workspace.paint()
         self.tabname.config(text=path.name)
         suffix = path.suffix.lower()
         key = {".ico":".png",".pyw":".py"}.get(suffix,suffix)
         icon = self.tab_icons.get(key,self.tab_icons["file"])
         self.tabicon.config(image=icon)
         self.crumb.config(image=icon,text=f"  {path.name}")
-        if not self.crumb.winfo_manager():
-            self.crumb.pack(fill="x", ipady=4)
+        if not self.crumb_row.winfo_manager():
+            self.crumb_row.pack(fill="x", ipady=4)
         if self.files.exists(str(path)):
             self.files.selection_set(str(path))
             self.files.focus(str(path))
@@ -1369,7 +1400,12 @@ class Viewer:
                 return False
             self.refresh_feedback(f"Opened {path.name} in the default app")
             return True
-        if self.path == path and self.editable and not reload:
+        if not reload and path != self.path and not self.tour_window:
+            return self.workspace.switch(path,focus_editor)
+        return self.load_file(path,reload=reload,focus_editor=focus_editor)
+
+    def load_file(self, path, *, reload=False, focus_editor=True):
+        if self.path == path and not reload:
             if focus_editor:
                 (self.reader.text if self.reader.active else self.code).focus_set()
             return
@@ -1425,6 +1461,12 @@ class Viewer:
             self.reader.open(path, focus_editor)
             return True
         self.deactivate()
+        # Some Windows tools append CRLF to an otherwise LF-only document.
+        # Preserve that terminator while keeping the rest editable.
+        self.final_crlf = (source.endswith("\r\n") and "\r" not in source[:-2]
+                           and "\n" in source[:-2])
+        if self.final_crlf:
+            source = source[:-2] + "\n"
         crlf = source.count("\r\n")
         newline_types = [ending for ending, count in [("\r\n", crlf), ("\n", source.count("\n") - crlf),
                                                       ("\r", source.count("\r") - crlf)] if count]
@@ -1495,6 +1537,9 @@ class Viewer:
         return detail
 
     def find(self):
+        if self.reader.active and not self.reader.complete:
+            self.reader.pending_search = True
+            return
         widget = self.reader.text if self.reader.active else self.code
         term = self.query.get()
         widget.tag_remove("match", "1.0", "end")
@@ -1520,8 +1565,9 @@ if __name__ == "__main__":
     root = TkinterDnD.Tk()
     root.iconbitmap(default=str(Path(__file__).with_name("mervive-code-sharp.ico")))
     tour_target = len(sys.argv) == 3 and sys.argv[1] == "--tour-target"
+    split_launch = len(sys.argv) == 4 and sys.argv[1] == "--split"
     if len(sys.argv) > 1:
-        target = Path(sys.argv[2] if tour_target else sys.argv[1]).resolve()
+        target = Path(sys.argv[2] if tour_target or split_launch else sys.argv[1]).resolve()
         folder = target if target.is_dir() else target.parent
         path = target if target.is_file() else None
     else:
@@ -1536,7 +1582,19 @@ if __name__ == "__main__":
     app.browse(folder)
     if path:
         app.reveal_document(path)
-        if app.reader.active:
+        if split_launch and app.reader.active:
+            second = Path(sys.argv[3]).resolve()
+            first_job = app.reader.job
+            def open_split():
+                if app.reader.job is not first_job or not app.reader.active or app.workspace.pin:
+                    return
+                if not app.reader.complete:
+                    root.after(40, open_split)
+                elif second.is_file():
+                    app.workspace.split()
+                    app.reveal_document(second)
+            open_split()
+        elif app.reader.active:
             app.reader.set_flow(True)
     if tour_target:
         from tour_target import attach

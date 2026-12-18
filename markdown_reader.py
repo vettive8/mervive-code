@@ -5,6 +5,14 @@ import re
 import tkinter as tk
 from mervive_scrollbar import MerviveScrollbar
 import webbrowser
+from urllib.parse import unquote, urlsplit
+from tkinter import messagebox
+from PIL import Image, ImageTk
+from pygments import lex
+from pygments.lexers import get_lexer_by_name
+from pygments.token import Keyword, String, Comment, Number
+from pygments.util import ClassNotFound
+import run_config
 from concurrent.futures import ThreadPoolExecutor
 from markdown_it import MarkdownIt
 
@@ -16,17 +24,38 @@ THEMES = {
 TASK = re.compile(r"^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])\](?:\s|$)")
 
 
+def slug(title):
+    return re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+
+
+def code_spans(text, language):
+    try:
+        lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
+    except ClassNotFound:
+        return [(text, ())]
+    colors = [(Keyword, "keyword"), (String, "literal"), (Comment, "comment"), (Number, "number")]
+    return [(value, tuple(tag for family,tag in colors if kind in family))
+            for kind,value in lex(text,lexer)]
+
+
 def blocks(source):
     """Yield source line, style, text spans, and optional checkbox column."""
     lines = source.split("\n")
     stack = []
+    marker = None
     quote = 0
     kind = "p"
     tokens = MarkdownIt("commonmark").enable(["table", "strikethrough"]).parse(source)
     for t in tokens:
         typ = t.type
         if typ in ("bullet_list_open", "ordered_list_open"):
-            stack.append(t.attrGet("start") or (1 if typ == "ordered_list_open" else 0))
+            stack.append(t.attrGet("start") if t.attrGet("start") is not None else (1 if typ == "ordered_list_open" else None))
+        elif typ == "list_item_open":
+            marker = "•" if stack[-1] is None else str(stack[-1]) + "."
+            if stack[-1] is not None:
+                stack[-1] += 1
+        elif typ == "list_item_close":
+            marker = None
         elif typ in ("bullet_list_close", "ordered_list_close"):
             stack.pop()
         elif typ == "blockquote_open":
@@ -35,37 +64,42 @@ def blocks(source):
             quote -= 1
         elif typ in ("heading_open", "paragraph_open"):
             kind = t.tag
+        elif typ == "table_open":
+            table = []
+        elif typ == "table_close":
+            widths = [max(len(cell) for cell in col) for col in zip(*(cells for _,cells in table))]
+            for i,(line,cells) in enumerate(table):
+                values = "  │  ".join(cell.ljust(width) for cell,width in zip(cells,widths))
+                yield line, "table", [(values, ("table_head",) if not i else ())], None
         elif typ == "tr_open":
             row = []
             row_line = t.map[0] + 1
         elif typ in ("th_open", "td_open"):
             kind = t.tag
         elif typ == "tr_close":
-            yield row_line, "table", row, None
+            table.append((row_line,row))
         elif typ in ("fence", "code_block", "html_block", "hr"):
             text = "─" * 24 if typ == "hr" else t.content.rstrip("\n")
-            yield t.map[0]+1, "code", [(text, ())], None
+            marker = None
+            language = (t.info.strip().split() or [""])[0].lower() if typ == "fence" else ""
+            if language in ("python","py","python3"):
+                yield t.map[0]+1, "run", [("▷  Review & run Python", ("executable",))], None
+            yield t.map[0]+1, "code", code_spans(text, language) if language else [(text, ())], None
         elif typ == "inline":
             line = t.map[0] + 1
             spans = []
             tags = []
             column = None
-            if kind in ("th", "td"):
-                if row:
-                    row.append(("   │   ", ("accent",)))
-                if kind == "th":
-                    tags.append("strong")
-            elif stack:
+            if stack and kind not in ("th", "td"):
                 kind = "list" + str(min(len(stack), 6))
                 match = TASK.match(lines[line-1])
-                if match and t.content.startswith("["):
+                if marker and match and t.content.startswith("["):
                     column = match.end(1)
                     kind = "task"
                     spans.append(("☐  " if match[2] == " " else "☑  ", ("box",)))
-                else:
-                    spans.append((f"{stack[-1]}.  " if stack[-1] else "•  ", ("accent",)))
-                if stack[-1]:
-                    stack[-1] += 1
+                elif marker:
+                    spans.append((marker + "  ", ("accent",)))
+                marker = None
             elif quote:
                 kind = "quote"
             skip = column is not None
@@ -76,12 +110,15 @@ def blocks(source):
                     tags.pop()
                 else:
                     value = {"softbreak": " ", "hardbreak": "\n", "image": f"[Image: {c.content}]"}.get(c.type, c.content)
+                    if c.type == "image":
+                        spans.append((value, ("image:" + c.attrGet("src"),)))
+                        continue
                     if skip:
                         value = value[3:].lstrip()
                         skip = False
                     spans.append((value, tuple(tags) + (("mono",) if c.type == "code_inline" else ())))
             if kind in ("th", "td"):
-                row.extend(spans)
+                row.append("".join(value for value,_ in spans))
             else:
                 yield line, kind, spans, column
 
@@ -95,6 +132,8 @@ class Reader:
         self.active = False
         self.path = None
         self.flow = False
+        self.complete = False
+        self.outline_open = False
         self.flash_timer = None
         self.tabs = tabs
         # The same widgets can cover either the editor body or the whole window.
@@ -107,28 +146,47 @@ class Reader:
         w.pack(fill="both", expand=True)
         self.toast = tk.Label(self.frame, bg="#303030", fg="#ededed", padx=14, pady=7)
         self.outline = tk.Menu(self.bar, tearoff=False)
+        self.nav = tk.Frame(self.frame,bg="#202124")
+        tk.Button(self.nav, text="Outline                       ×", anchor="w", padx=12,
+                  bg="#202124",fg="white",bd=0,pady=10,command=self.toggle_outline).pack(fill="x")
+        self.headings = tk.Listbox(self.nav, width=28, font=("Segoe UI",-14), bd=0,highlightthickness=0,
+                                  bg="#202124",fg="#d2d6dc",selectbackground="#345268",activestyle="none",
+                                  exportselection=False)
+        nav_scroll=MerviveScrollbar(self.nav,surface="#202124",command=self.headings.yview)
+        nav_scroll.pack(side="right",fill="y")
+        self.headings.configure(yscrollcommand=nav_scroll.set)
+        self.headings.pack(fill="both",expand=True)
+        self.headings.bind("<<ListboxSelect>>",self.jump)
         self.progress = tk.Label(self.bar, bg="#181818", fg="#abb7c4", width=5)
         self.progress.pack(side="left")
 
         def scrolled(first, last):
             self.scroll.set(first, last)
+            if self.active and getattr(self,"anchors",None) and self.outline_open:
+                top = int(w.index("@0,0").split(".")[0])
+                n = max(0,bisect.bisect_right(self.anchors,top)-1)
+                if self.headings.curselection()!=(n,):
+                    self.headings.selection_clear(0,"end")
+                    self.headings.selection_set(n)
+                    self.headings.see(n)
             self.progress.config(text=f"{round(100*float(last))}%")
 
         w.config(yscrollcommand=scrolled)
         w.bind("<Configure>", self.resize)
         w.bind("<Button-1>", self.click)
-        for tag in ("box", "link"):
+        for tag in ("box", "link","executable"):
             w.tag_bind(tag, "<Enter>", lambda e: w.config(cursor="hand2"))
             w.tag_bind(tag, "<Leave>", lambda e: w.config(cursor="xterm"))
         self.theme, self.size, self.positions = "Night", 18, {}
         try:
             prefs = json.loads(settings.read_text(encoding="utf8"))
+            self.outline_open = isinstance(prefs,dict) and prefs.get("outline") is True
             if prefs["theme"] in THEMES and 14 <= int(prefs["size"]) <= 30 and isinstance(prefs["positions"], dict):
                 self.theme, self.size, self.positions = prefs["theme"], int(prefs["size"]), prefs["positions"]
         except (OSError, ValueError, TypeError, KeyError):
             pass
         self.controls = []
-        for title, action in [("Contents ▾", self.contents), ("A−", lambda: self.style(-2)),
+        for title, action in [("Outline", self.toggle_outline), ("A−", lambda: self.style(-2)),
                               ("A+", lambda: self.style(2)), (self.theme, self.cycle), ("Source", self.toggle)]:
             b = tk.Button(self.bar, text=title, command=action, relief="flat", bd=0, padx=10,
                           bg="#181818", fg="#dee5ec", activebackground="#32414c",
@@ -180,6 +238,7 @@ class Reader:
         self.editor.close_find()
         self.flow = enabled
         if enabled:
+            self.nav.pack_forget()
             self.window_state = root.state()
             self.bar.pack_forget()
             self.flow_button.config(text="Exit   Esc")
@@ -187,9 +246,10 @@ class Reader:
             self.frame.place(in_=root, x=0, y=0, relwidth=1, relheight=1)
             root.attributes("-fullscreen", True)
         else:
+            self.sync_outline()
             self.toast.place_forget()
             self.bar.place_forget()
-            self.bar.pack(in_=self.tabs, side="right", fill="y")
+            self.bar.pack(in_=self.tabs, side="right", fill="y", before=self.editor.workspace.strip)
             self.flow_button.config(text="Flow   F11")
             self.scroll.place_forget()
             self.scroll.pack(before=self.text, side="right", fill="y")
@@ -248,16 +308,73 @@ class Reader:
         w.tag_configure("box", foreground=fg, font=("Segoe UI Symbol", -s-1))
         w.tag_configure("link", foreground=accent, underline=True)
         w.tag_configure("match", background="#936323", foreground="white")
+        dark=self.theme=="Night"
+        for tag,color in {"keyword":"#c59cff" if dark else "#633ba2","literal":"#eab088" if dark else "#944c1e",
+                          "comment":"#99a5b1" if dark else "#56616a","number":accent,"table_head":title}.items():
+            w.tag_configure(tag,foreground=color)
+        w.tag_configure("table_head", font=("Consolas",-s+1,"bold"))
+        w.tag_configure("executable",foreground=accent,spacing1=14,spacing3=6,font=("Segoe UI Semibold",-s+2))
         w.tag_raise("sel")
         if w.winfo_width() > 1:
             self.resize(None)
 
-    def contents(self):
-        b = self.controls[0]
-        self.outline.tk_popup(b.winfo_rootx(), b.winfo_rooty()+b.winfo_height())
+    def sync_outline(self):
+        if self.outline_open and self.anchors and not self.flow:
+            self.nav.pack(side="left",fill="y",before=self.text)
+        else:
+            self.nav.pack_forget()
+
+    def toggle_outline(self):
+        if not self.active:
+            return
+        if self.flow:
+            button=self.controls[0]
+            self.outline.tk_popup(button.winfo_rootx(),button.winfo_rooty()+button.winfo_height())
+        else:
+            self.outline_open = not self.outline_open
+            self.sync_outline()
+
+    def jump(self,event):
+        selected=self.headings.curselection()
+        if selected:
+            self.text.yview(f"{self.anchors[selected[0]]}.0")
+
+    def local(self,url):
+        parsed=urlsplit(url)
+        if parsed.scheme or parsed.netloc or not parsed.path:
+            return None
+        path=(self.path.parent / unquote(parsed.path)).resolve()
+        return path if path.is_relative_to(self.editor.folder.resolve()) and path.is_file() else None
+
+    def review(self,source):
+        editor=self.editor
+        cwd=self.path.parent
+        dialog=tk.Toplevel(editor.root)
+        dialog.title("Review Python   /   "+self.path.name)
+        dialog.configure(bg="#191919")
+        dialog.transient(editor.root)
+        tk.Label(dialog,text=f"Runs locally in {cwd} with access to your files. Only run code you trust.",
+                 fg="#efca90",bg="#191919",pady=12).pack()
+        draft=tk.Text(dialog,width=76,height=18,bg="#232323",fg="#ededed",insertbackground="white",
+                      bd=0,padx=12,pady=10,font=("Consolas",-16),undo=True)
+        draft.pack(fill="both",expand=True)
+        draft.insert("1.0",source)
+        def run():
+            code=draft.get("1.0","end-1c")
+            if editor.run_console.running() or len(code.encode("utf8"))>12000:
+                messagebox.showwarning("Run","Stop the current run first. Examples are limited to 12 KB.",parent=dialog)
+                return
+            dialog.destroy()
+            editor.launch_run(run_config.Command([str(run_config.python_program()),"-I","-c",code],cwd,None),
+                              "Markdown · Python")
+        tk.Button(dialog,text="Run Python",command=run,bg="#78dfc4",fg="#08261e",bd=0,padx=16,pady=6).pack(side="right",padx=10,pady=9)
+        tk.Button(dialog,text="Cancel",command=dialog.destroy,bg="#191919",fg="white",bd=0).pack(side="right")
+        dialog.bind("<Escape>",lambda e:dialog.destroy())
+        dialog.grab_set()
+        draft.focus_set()
 
     def position(self):
-        if not self.lines:
+        if not self.lines or self.target > 1:
             return self.target
         top = int(self.text.index("@0,0").split(".")[0])
         return self.lines[max(0, bisect.bisect_right(self.rows, top)-1)]
@@ -269,7 +386,7 @@ class Reader:
             self.positions[str(self.path)] = self.position()
         try:
             self.settings.parent.mkdir(exist_ok=True, parents=True)
-            data = dict(theme=self.theme, size=self.size, positions=dict(list(self.positions.items())[-200:]))
+            data = dict(theme=self.theme, size=self.size, outline=self.outline_open, positions=dict(list(self.positions.items())[-200:]))
             self.settings.write_text(json.dumps(data), encoding="utf8")
         except OSError:
             pass
@@ -285,11 +402,14 @@ class Reader:
         self.path = None
         self.active = False
 
-    def open(self, path, focus):
+    def open(self, path, focus, source=False):
         if path.suffix.lower() not in (".md", ".markdown") or self.editor.tour_window:
             return
         self.path = path
-        self.bar.pack(in_=self.tabs, side="right", fill="y")
+        self.bar.pack(in_=self.tabs, side="right", fill="y", before=self.editor.workspace.strip)
+        if source:
+            self.controls[-1].config(text="Reader")
+            return
         target = self.positions.get(str(path), 1)
         self.read(target if isinstance(target, int) else 1, focus)
 
@@ -320,6 +440,11 @@ class Reader:
         w = self.text
         if focus:
             w.focus_set()
+        self.pending_search=False
+        self.complete=False
+        self.anchors,self.links,self.examples,self.images=[],{},{},[]
+        self.headings.delete(0,"end")
+        self.sync_outline()
         self.lines, self.rows, self.tasks = [], [], {}
         self.outline.delete(0, "end")
         w.config(state="normal")
@@ -352,19 +477,40 @@ class Reader:
             return
         w = self.text
         w.config(state="normal")
-        for line, kind, spans, column in result[offset:offset+100]:
+        for i,(line, kind, spans, column) in enumerate(result[offset:offset+100],offset):
             index = w.index("end-1c")
             row = int(index.split(".")[0])
             self.rows.append(row)
             self.lines.append(line)
             if column is not None:
                 self.tasks[row] = (line, column)
+            if kind=="run":
+                self.examples[row]="".join(value for value,_ in result[i+1][2])
             if kind.startswith("h"):
                 title = "".join(value for value, _ in spans)
+                self.anchors.append(row)
+                self.headings.insert("end","  "*int(kind[1])+re.sub(r"^Module (\d+): ", r"\1  ",title))
+                self.links.setdefault(slug(title),index)
                 self.outline.add_command(label="    "*(int(kind[1])-1)+title[:76],
                                          command=lambda i=index: w.yview(i))
             args = []
             for value, tags in spans:
+                if tags and tags[0].startswith("image:"):
+                    try:
+                        path=self.local(tags[0][6:])
+                        if path and path.suffix.lower() in (".png",".jpg",".jpeg",".webp",".gif") and len(self.images)<24:
+                            with Image.open(path) as img:
+                                if img.width*img.height<16000000:
+                                    img.thumbnail((560,320))
+                                    photo=ImageTk.PhotoImage(img, master=w)
+                                    self.images.append(photo)
+                                    if args:
+                                        w.insert("end",*args)
+                                        args=[]
+                                    w.image_create("end",image=photo)
+                                    continue
+                    except (ValueError,OSError,Image.DecompressionBombError):
+                        pass
                 if any(tag.startswith("url:") for tag in tags):
                     tags += ("link",)
                 args.extend((value, (kind, *tags)))
@@ -377,15 +523,36 @@ class Reader:
         if offset+100 < len(result):
             w.after(1, self.append, job, result, offset+100)
         else:
-            self.controls[0].config(state="normal" if self.outline.index("end") is not None else "disabled")
+            self.complete=True
+            self.sync_outline()
+            if self.pending_search:
+                self.editor.find()
+            self.controls[0].config(state="normal" if self.anchors or self.outline_open else "disabled")
 
     def click(self, event):
         w = self.text
         index = w.index(f"@{event.x},{event.y}")
         tags = w.tag_names(index)
+        if "executable" in tags:
+            self.review(self.examples[int(index.split(".")[0])])
+            return "break"
         for tag in tags:
             if tag.startswith(("url:https://", "url:http://")):
                 webbrowser.open(tag[4:])
+                return "break"
+            if tag.startswith("url:"):
+                url=tag[4:]
+                if url.startswith("#") and unquote(url[1:]) in self.links:
+                    w.yview(self.links[unquote(url[1:])])
+                else:
+                    try:
+                        path=self.local(url)
+                        if path and path.suffix.lower() not in (".mp3",".wav",".mp4",".exe",".bat",".cmd") and not path.name.lower().endswith(".codetour.json"):
+                            self.editor.reveal_document(path)
+                        else:
+                            self.flash("Link unavailable in this project")
+                    except (ValueError,OSError):
+                        self.flash("Cannot open link")
                 return "break"
         row = int(index.split(".")[0])
         if "box" not in tags or row not in self.tasks or not self.editor.editable:
