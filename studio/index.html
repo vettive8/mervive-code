@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101113;color:#eceef1;font:15px/1.5 "Segoe UI",sans-serif;--mint:#78dfc4;--dim:#a1a6ae;--line:#2b2e33;color-scheme:dark}
+main,header{width:min(1480px,93%);margin:auto}header,.row,nav,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{height:68px;border-bottom:1px solid var(--line)}.mark{font:800 21px/1 sans-serif;color:var(--mint)}.push{margin-left:auto}
+a{color:inherit;text-underline-offset:4px;text-decoration-color:#596068}a:hover{color:var(--mint)}
+h1{font-size:clamp(28px,3vw,44px);line-height:1.15;letter-spacing:-.04em;margin:28px 0 6px;font-weight:600}
+p{margin:5px 0 16px}.dim,small,footer{color:var(--dim)}small,footer{font-size:13px}
+button,input,textarea{font:inherit;color:inherit}button{background:#22252a;padding:8px 15px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--mint)}button[aria-pressed=true],.primary{background:var(--mint);border-color:var(--mint);color:#08261e;font-weight:600}
+button:focus-visible,textarea:focus-visible{outline:2px solid white;outline-offset:3px}
+nav{margin:22px 0 16px;gap:8px}article{border:1px solid #373b42;border-radius:12px;overflow:hidden;background:#191b1e}
+.label{padding:10px 16px;background:#1a1c20;font-size:14px}.label b{font-weight:600}
+code,.metric{font:13px Consolas,monospace}.metric,.mint{color:var(--mint)}
+img{display:block;width:100%;height:auto}.viewport{overflow:auto;background:#181818}
+#compare{display:grid;gap:12px}#compare.zoom img{width:auto;max-width:none}
+#compare.single #old{display:none}.controls{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:22px 0}
+section{padding:20px;background:#191b1e;border:1px solid var(--line);border-radius:12px}
+h2{font-size:18px;margin:0 0 12px;font-weight:600}
+.axis{margin:10px 0}.axis strong{min-width:145px;font-weight:400}.axis button{font-size:14px}
+textarea{background:#101113;border:1px solid #444750;resize:vertical;border-radius:7px;width:100%;padding:10px;margin-bottom:8px}
+footer{padding:0 0 36px}header b{font-weight:600}
+@media(max-width:840px){.controls{grid-template-columns:1fr}.axis strong{width:100%}.push{margin-left:0}header{height:auto;padding:14px 0}.viewport img{min-width:950px}nav button{padding:7px 10px}}
+</style></head>
+<body><header><span class="mark">M</span><b>Design Studio</b><span class="dim">/</span><span id="projectName"></span><a id="repo" class="push">GitHub ↗</a><a id="diff">Compare commits ↗</a></header>
+<main><div class="row"><h1 id="component"></h1><small id="frame" class="push"></small></div>
+<p class="dim" id="task"></p>
+<nav id="presets" aria-label="Layouts"><button id="solo" class="push">Hide baseline</button><button id="zoom">Actual size</button></nav>
+<div id="compare">
+<article id="old"><div class="row label"><b>Before</b><a id="a"></a><span id="beforeSize" class="push dim"></span></div><div class="viewport"><img id="baseline" alt="Original layout"></div></article>
+<article><div class="row label"><b id="variant" class="mint"></b><a id="b"></a><span id="gain" class="push metric" aria-live="polite"></span></div><div class="viewport"><img id="candidate" alt="Selected layout"></div></article>
+</div>
+<small id="scope"></small>
+<div class="controls"><section><h2>Combine details</h2><div id="mix"></div><p class="dim" id="why"></p><strong id="apply"></strong></section>
+<section><h2>Review notes</h2><textarea id="notes" rows="3" aria-label="Review notes" placeholder="What should stay? What should change?"></textarea>
+<div class="row"><button id="save" class="primary">Save choice</button><button id="export">Export Markdown</button><small id="status" role="status"></small></div></section></div>
+<footer id="refs">Design references</footer></main>
+<script src="project.js"></script><script>
+const p=window.project, $=id=>document.getElementById(id), v=p.variants
+const key=[p.repo,p.component,p.after].join('|')
+let selected=v.length-1
+document.title=p.name+' / '+p.component+' · Design Studio'
+for(const k of ['component','frame','task','scope'])$(k).textContent=p[k]
+$('projectName').textContent=p.name
+function link(el,url,text){el.href=url;el.target='_blank';el.rel='noopener';if(text)el.textContent=text}
+link($('repo'),p.repo);link($('diff'),p.repo+'/compare/'+p.before+'...'+p.after)
+for(const [title,url] of p.sources){let a=document.createElement('a');link(a,url,title);$('refs').append(a)}
+$('baseline').src=v[0][1];$('beforeSize').textContent=v[0][2]+' px '+p.metric
+function button(label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b}
+const presets=v.map(([label],i)=>{let b=button(label,()=>choose(i));$('presets').insertBefore(b,$('solo'));return b})
+const pairs=p.axes.map(([label,left,right],i)=>{
+ let row=document.createElement('div');row.className='row axis'
+ let t=document.createElement('strong');t.textContent=label;row.append(t);$('mix').append(row)
+ const bit=1<<(p.axes.length-1-i)
+ return [left,right].map((s,j)=>{let b=button(s,()=>choose(j?selected|bit:selected&~bit));row.append(b);return [b,bit,j]})
+})
+function choose(i){
+ selected=i
+ const [name,img,h,why]=v[i],delta=v[0][2]-h
+ $('variant').textContent=i?'After   /   '+name:'Original'
+ $('candidate').src=img;$('candidate').alt=name+' layout'
+ $('gain').textContent=h+' px '+p.metric+(delta?'   ·   '+delta+' px reclaimed':'')
+ $('why').textContent=why;$('apply').textContent=p.instructions+name
+ for(let [id,sha] of [['a',p.before],['b',i?p.after:p.before]])link($(id),p.repo+'/commit/'+sha,sha.slice(0,7))
+ presets.forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+ for(const [b,bit,j] of pairs.flat())b.setAttribute('aria-pressed',Number(Boolean(i&bit))===j)
+ $('status').textContent=''
+}
+$('solo').onclick=()=>$('solo').textContent=$('compare').classList.toggle('single')?'Show baseline':'Hide baseline'
+$('zoom').onclick=()=>$('zoom').textContent=$('compare').classList.toggle('zoom')?'Fit width':'Actual size'
+const ports=document.querySelectorAll('.viewport')
+ports.forEach((el,i)=>el.onscroll=()=>ports[1-i].scrollLeft=el.scrollLeft)
+$('save').onclick=()=>{try{localStorage.setItem(key,JSON.stringify([selected,$('notes').value]));$('status').textContent='Saved in this browser'}catch{$('status').textContent='Storage blocked. Use Export.'}}
+$('notes').oninput=()=>$('status').textContent=''
+$('export').onclick=()=>{
+ const parts=p.axes.map(([label,...options],i)=>'- '+label+' — '+options[(selected>>(p.axes.length-1-i))&1])
+ const body=['# '+p.name+' / '+p.component,'## '+v[selected][0],parts.join('\n'),$('apply').textContent,$('notes').value,'[Before]('+$('a').href+') · [Selected]('+$('b').href+') · [Diff]('+$('diff').href+')'].join('\n\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/markdown'}));a.download=p.name+' - '+p.component+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+try{const [i,n]=JSON.parse(localStorage.getItem(key));if(v[i]){selected=i;$('notes').value=n}}catch{}
+choose(selected)
+</script></body></html>
