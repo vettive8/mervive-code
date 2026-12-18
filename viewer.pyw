@@ -1,3 +1,4 @@
+from graphite_caption import Caption
 from workspace import Workspace
 from header_layout import Header
 from git_panel import GitPanel
@@ -252,7 +253,8 @@ class Viewer:
         bar = tk.Frame(root, bg=SIDE, height=32)
         bar.pack(fill="x")
         bar.pack_propagate(False)
-        tk.Frame(root, bg="#2b2b2b", height=1).pack(fill="x")
+        divider = tk.Frame(root, bg="#2b2b2b", height=1)
+        divider.pack(fill="x")
         with Image.open(Path(__file__).with_name("mervive-code-sharp.ico")) as artwork:
             self.brand = ImageTk.PhotoImage(artwork.ico.getimage((20, 20)))
         label(bar, "", self.choose_file, image=self.brand).pack(side="left", fill="y", padx=12)
@@ -471,6 +473,10 @@ class Viewer:
         label(center,"Open file     Ctrl + O",self.choose_file,bg=BG,fg=DIM).pack(pady=20)
         self.make_buffer()
         self.header = Header(self, bar, main, rail, tabs, menus, folder_setting().with_name("header.json"))
+        self.caption = Caption(self, folder_setting().with_name("native-title.flag"), configure_window_frame)
+        menus["View"].add_command(label="Pin / unpin window", command=self.caption.pin)
+        menus["View"].add_checkbutton(label="Use Windows title bar", variable=self.caption.native, command=self.caption.save)
+        self.header.tools.menu.add_checkbutton(label="Use Windows title bar", variable=self.caption.native, command=self.caption.save)
         self.close_file()
         self.start = "1.0"
 
@@ -751,6 +757,7 @@ class Viewer:
         self.findbar.pack_forget()
         self.welcome.pack(fill="both",expand=True)
         self.status.config(text="")
+        self.caption.draw()
         self.root.title(f"{self.folder.name} — Mervive Code")
 
     def map_click(self,event):
@@ -1020,6 +1027,7 @@ class Viewer:
         title = f"{path.name or path} — Mervive Code"
         if self.path:
             title += f" — {self.path.name}"
+        self.caption.draw()
         self.root.title(title)
         self.folder_label.config(text=path.name or str(path))
         self.set_folder_expanded(True)
@@ -1370,6 +1378,7 @@ class Viewer:
         if self.files.exists(str(path)):
             self.files.selection_set(str(path))
             self.files.focus(str(path))
+        self.caption.draw()
         self.root.title(f"{self.folder.name} — Mervive Code — {path.name}")
 
     def show_image(self,path):

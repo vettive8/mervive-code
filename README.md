@@ -23,6 +23,12 @@ python viewer.pyw .
 
 The final dot opens this repository. Replace it with a quoted path to open another project or an individual file.
 
+## Window title bar
+
+The graphite title bar shows Mervive Code at left and the workspace and active file in the center. Drag the title to move the window, double-click to maximize or restore, and use the pin to keep it above other windows for this session. Right-click the caption for the system menu.
+
+Choose **Alt+M → View → Use Windows title bar** to restore the native caption. This setting is independent of the four header layouts and persists locally. Press F11 in Markdown to hide the whole interface.
+
 ## Work with several files
 
 Open a file from Explorer to add a tab. **Ctrl+Tab** cycles through tabs, **Ctrl+W** closes the current one and the dropdown shows full paths. Text tabs keep their own drafts and undo history. Closing the window prompts for unsaved work and restores the last active file on the next launch. Other tabs and the split are session-only.

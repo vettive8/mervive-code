@@ -63,10 +63,26 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
     v.reader.toggle_flow()
     settle()
     assert not v.reader.flow
+    caption = v.caption
+    assert caption.frame.winfo_ismapped() and caption.frame.winfo_y() == 0
+    caption.buttons["Pin"].invoke()
+    settle()
+    assert root.attributes("-topmost")
+    caption.buttons["Pin"].invoke()
+    settle()
+    assert not root.attributes("-topmost")
+    caption.native.set(True)
+    caption.save()
+    settle()
+    assert not caption.frame.winfo_ismapped()
+    with patch("tkinter.messagebox.askyesnocancel", return_value=None):
+        caption.buttons["Close"].invoke()
+        assert root.winfo_exists()
     root.destroy()
     root = app["TkinterDnD"].Tk()
     root.attributes("-alpha", 0)
     v = app["Viewer"](root)
     assert v.header.choice.get() == "Compact"
+    assert v.caption.native.get()
     v.quit_editor()
     print("PASS layouts, draft, narrow split, menu action, fullscreen and restart")
