@@ -1,0 +1,72 @@
+"""Run in the project root on Windows. The fixtures and preferences are temporary."""
+
+import os
+import runpy
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from header_layout import LAYOUTS
+
+app = runpy.run_path("viewer.pyw")
+
+
+def settle(done=lambda: True):
+    start = time.monotonic()
+    while True:
+        root.update()
+        if errors:
+            raise errors[0][1]
+        if done():
+            return
+        assert time.monotonic() - start < 8
+        time.sleep(0.02)
+
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=temp):
+    p = Path(temp) / "Learning"
+    p.mkdir()
+    f = p / "note.md"
+    f.write_text("# Test\n\n- [ ] Read\n", encoding="utf8")
+    root = app["TkinterDnD"].Tk()
+    root.attributes("-alpha", 0)
+    errors = []
+    root.report_callback_exception = lambda *e: errors.append(e)
+    v = app["Viewer"](root)
+    root.state("normal")
+    root.geometry("1440x820")
+    v.browse(p)
+    v.show(f)
+    settle(lambda: v.reader.complete)
+    v.code.insert("end", "unsaved")
+    draft = v.code.get("1.0", "end-1c")
+    for name, (collapsed, compact) in LAYOUTS.items():
+        v.header.choice.set(name)
+        v.header.save()
+        settle()
+        assert bool(v.header.hamburger.winfo_ismapped()) == collapsed
+        assert bool(v.crumb_row.winfo_ismapped()) != compact
+        assert v.code.get("1.0", "end-1c") == draft
+    v.workspace.split()
+    root.geometry("960x700")
+    settle()
+    assert v.header.tools.winfo_ismapped()
+    assert v.header.hamburger.menu.entrycget(0, "label") == "File"
+    assert v.header.tools.menu.entrycget(0, "label") == "Open Design Studio"
+    v.header.tools.menu.invoke(3)
+    settle()
+    assert not v.workspace.pin
+    v.reader.toggle_flow()
+    settle()
+    assert v.reader.flow
+    v.reader.toggle_flow()
+    settle()
+    assert not v.reader.flow
+    root.destroy()
+    root = app["TkinterDnD"].Tk()
+    root.attributes("-alpha", 0)
+    v = app["Viewer"](root)
+    assert v.header.choice.get() == "Compact"
+    v.quit_editor()
+    print("PASS layouts, draft, narrow split, menu action, fullscreen and restart")

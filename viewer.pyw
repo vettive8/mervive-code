@@ -1,4 +1,5 @@
 from workspace import Workspace
+from header_layout import Header
 from git_panel import GitPanel
 from pathlib import Path
 from pdf_preview import PdfPreview
@@ -255,6 +256,7 @@ class Viewer:
         with Image.open(Path(__file__).with_name("mervive-code-sharp.ico")) as artwork:
             self.brand = ImageTk.PhotoImage(artwork.ico.getimage((20, 20)))
         label(bar, "", self.choose_file, image=self.brand).pack(side="left", fill="y", padx=12)
+        menus = {}
         for title, actions in [
             ("File", [("New File…", lambda: self.workspace.create()), ("New Folder…", lambda: self.workspace.create(folder=True)), ("Open File…", self.choose_file), ("Open Folder…", self.choose_folder), ("Open Code Tour…", lambda: open_tour(self.root)), ("Save", self.save), ("Close File", self.close_file)]),
             ("Edit", [("Undo", lambda: self.history("undo")), ("Redo", lambda: self.history("redo")), ("Cut", lambda: self.code.event_generate("<<Cut>>")), ("Paste", lambda: self.code.event_generate("<<Paste>>")), ("Copy", lambda: self.code.event_generate("<<Copy>>")), ("Find…", self.open_find)]),
@@ -277,6 +279,7 @@ class Viewer:
                 menu.add_command(label="Stop Run", command=self.stop_run)
                 menu.add_separator()
                 menu.add_command(label="Open PowerShell", command=self.open_terminal)
+            menus[title] = menu
             mb.config(menu=menu)
             mb.pack(side="left")
         main = tk.Frame(root,bg=SIDE)
@@ -404,7 +407,7 @@ class Viewer:
                 surface.dnd_bind("<<Drop>>", self.external_drop)
         self.loaded_folders = set()
         self.work=tk.Frame(self.pane,bg=BG)
-        self.pane.add(self.work,stretch="always")
+        self.pane.add(self.work,stretch="always",minsize=270)
         tabs=tk.Frame(self.work,bg=SIDE,height=37)
         tabs.pack(fill="x")
         tabs.pack_propagate(False)
@@ -467,6 +470,7 @@ class Viewer:
         label(center,"Mervive Code",bg=BG,font=("Segoe UI",-22)).pack(pady=12)
         label(center,"Open file     Ctrl + O",self.choose_file,bg=BG,fg=DIM).pack(pady=20)
         self.make_buffer()
+        self.header = Header(self, bar, main, rail, tabs, menus, folder_setting().with_name("header.json"))
         self.close_file()
         self.start = "1.0"
 
@@ -1361,7 +1365,7 @@ class Viewer:
         icon = self.tab_icons.get(key,self.tab_icons["file"])
         self.tabicon.config(image=icon)
         self.crumb.config(image=icon,text=f"  {path.name}")
-        if not self.crumb_row.winfo_manager():
+        if not self.header.condensed and not self.crumb_row.winfo_manager():
             self.crumb_row.pack(fill="x", ipady=4)
         if self.files.exists(str(path)):
             self.files.selection_set(str(path))

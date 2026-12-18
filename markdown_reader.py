@@ -257,6 +257,7 @@ class Reader:
             root.attributes("-fullscreen", False)
             if self.window_state in ("normal", "zoomed"):
                 root.state(self.window_state)
+        self.editor.header.reader_layout()
         self.frame.lift()
         self.text.focus_set()
 
@@ -406,7 +407,7 @@ class Reader:
         if path.suffix.lower() not in (".md", ".markdown") or self.editor.tour_window:
             return
         self.path = path
-        self.bar.pack(in_=self.tabs, side="right", fill="y", before=self.editor.workspace.strip)
+        self.editor.header.reader_layout()
         if source:
             self.controls[-1].config(text="Reader")
             return
