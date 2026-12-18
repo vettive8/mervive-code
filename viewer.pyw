@@ -1,5 +1,6 @@
 from pathlib import Path
 from pdf_preview import PdfPreview
+from markdown_reader import Reader
 from integrated_console import Console
 import run_config
 from code_tour import is_tour, open_tour
@@ -406,6 +407,7 @@ class Viewer:
         root.bind("<Control-f>", lambda _: self.open_find())
         root.bind("<Control-o>", lambda _: self.choose_file())
         self.body=body=tk.Frame(self.work,bg=BG)
+        self.reader = Reader(self, tabs, folder_setting().with_name("reader.json"))
         body.rowconfigure(0,weight=1)
         body.columnconfigure(1,weight=1)
         self.gutter=tk.Canvas(body,width=80,bg=BG,highlightthickness=0)
@@ -575,6 +577,7 @@ class Viewer:
         if self.can_leave():
             self.shell_console.close_process()
             self.run_console.close_process()
+            self.reader.remember()
             remember_folder(self.folder)
             self.root.destroy()
 
@@ -699,6 +702,7 @@ class Viewer:
             self.run_console.append_message("[Run stopped]")
 
     def deactivate(self, keep_pdf=False):
+        self.reader.hide()
         if not keep_pdf:
             self.pdf.hide()
         self.editable = False
@@ -1380,7 +1384,7 @@ class Viewer:
             return True
         if self.path == path and self.editable and not reload:
             if focus_editor:
-                self.code.focus_set()
+                (self.reader.text if self.reader.active else self.code).focus_set()
             return
         if not self.can_leave():
             if self.path and self.files.exists(str(self.path)):
@@ -1431,6 +1435,7 @@ class Viewer:
             self.status.config(text=self.document_status)
             if focus_editor:
                 self.code.focus_set()
+            self.reader.open(path, focus_editor)
             return True
         self.deactivate()
         crlf = source.count("\r\n")
@@ -1465,6 +1470,7 @@ class Viewer:
         self.code.xview_moveto(0)
         if focus_editor:
             self.code.focus_set()
+        self.reader.open(path, focus_editor)
         return True
 
     def highlight(self, path, source):
@@ -1502,17 +1508,18 @@ class Viewer:
         return detail
 
     def find(self):
+        widget = self.reader.text if self.reader.active else self.code
         term = self.query.get()
-        self.code.tag_remove("match", "1.0", "end")
+        widget.tag_remove("match", "1.0", "end")
         if not term:
             return
-        hit = self.code.search(term, self.start, stopindex="end", nocase=True)
+        hit = widget.search(term, self.start, stopindex="end", nocase=True)
         if not hit:
-            hit = self.code.search(term, "1.0", stopindex="end", nocase=True)
+            hit = widget.search(term, "1.0", stopindex="end", nocase=True)
         if hit:
-            self.start = self.code.index(f"{hit}+{len(term)}c")
-            self.code.tag_add("match", hit, self.start)
-            self.code.see(hit)
+            self.start = widget.index(f"{hit}+{len(term)}c")
+            widget.tag_add("match", hit, self.start)
+            widget.see(hit)
         else:
             self.root.bell()
 

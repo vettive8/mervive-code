@@ -17,11 +17,17 @@ With 64-bit Python 3.12 and Tkinter installed, run these commands in PowerShell:
 ```powershell
 git clone https://github.com/vettive8/mervive-code.git
 cd mervive-code
-python -m pip install Pillow Pygments pypdfium2 tkinterdnd2 pywinpty pyte "Send2Trash[nativeLib]"
+python -m pip install markdown-it-py Pillow Pygments pypdfium2 tkinterdnd2 pywinpty pyte "Send2Trash[nativeLib]"
 python viewer.pyw .
 ```
 
 The final dot opens this repository. Replace it with a quoted path to open another project or an individual file.
+
+## Read Markdown
+
+Markdown opens in Reader. Use **Contents** to jump to a heading, **A− / A+** to resize text, and the theme button to cycle through Night, Paper and Sepia. Switch between Reader and Source with **Ctrl+Shift+M**. **Ctrl+F** searches the visible view. Click a checklist box to edit the draft and **Ctrl+S** to save. Reading positions and preferences are stored locally under %LOCALAPPDATA%/Mervive Code.
+
+The reader displays raw HTML as text and images as descriptions. HTTP and HTTPS links open in your browser when clicked. The editor's 1 MiB preview limit also applies to Reader.
 
 ## Open Markdown from Windows Explorer
 
@@ -40,7 +46,7 @@ Right-click a .md file and choose **Open with → Mervive Code**. Registration a
 3. Use **Ctrl+F** to find the relevant code, make your edit, and save with **Ctrl+S**. **Ctrl+Z** undoes an edit. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it.
 4. Ask the agent to review the saved change or run the project's tests. If another app writes to the file while you have unsaved edits, Mervive warns you before overwriting it.
 
-Scroll continuously through PDFs in the editor. The scrollbar spans the whole document, and Mervive renders pages near your reading position. TXT and Markdown open in the text editor. Select an MP3, WAV, or MP4 to open it in your default Windows player while you keep editing.
+Scroll continuously through PDFs in the editor. The scrollbar spans the whole document, and Mervive renders pages near your reading position. TXT opens in the text editor. Markdown opens in Reader. Select an MP3, WAV, or MP4 to open it in your default Windows player while you keep editing.
 
 Mervive opens text files up to 1 MiB for editing when their encoding and line endings support a safe round trip. Larger files open as previews. The folder tree expands in place, so you can inspect a nested file and keep the rest of the project in view.
 
