@@ -23,6 +23,16 @@ python viewer.pyw .
 
 The final dot opens this repository. Replace it with a quoted path to open another project or an individual file.
 
+## Open Markdown from Windows Explorer
+
+With Mervive Code.exe built, run the following from the project folder in PowerShell.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\register-markdown.ps1
+```
+
+Right-click a .md file and choose **Open with → Mervive Code**. Registration applies to your Windows account and leaves your default editor unchanged. Run the script again if you move the app.
+
 ## A typical edit with your AI app
 
 1. Open the same project folder you use in VS Code (or the agent’s worktree) in Mervive. Give Codex or Claude Code access to that folder and ask for a small change.
