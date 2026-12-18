@@ -49,6 +49,32 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
         assert bool(v.crumb_row.winfo_ismapped()) != compact
         assert v.code.get("1.0", "end-1c") == draft
     v.workspace.split()
+    settle()
+
+    def drag(divider, delta):
+        pane = divider.left
+        start = pane.winfo_width()
+        assert divider.winfo_ismapped()
+        assert divider.winfo_x() == pane.winfo_x() + start
+        divider.event_generate("<ButtonPress-1>", x=2, y=50)
+        divider.event_generate("<B1-Motion>", x=2 + delta, y=50)
+        settle()
+        divider.event_generate("<ButtonRelease-1>", x=2, y=50)
+        settle()
+        assert pane.winfo_width() == start + delta, (start, delta, pane.winfo_width())
+        assert divider.preferred() == start + delta
+
+    drag(v.sidebar_divider, -72)
+    drag(v.workspace.pin_divider, 46)
+    v.toggle_sidebar()
+    settle()
+    assert not v.sidebar_divider.winfo_ismapped()
+    drag(v.workspace.pin_divider, -32)
+    v.toggle_sidebar()
+    settle()
+    assert v.sidebar.winfo_width() == 302
+    assert v.sidebar.winfo_x() == 0
+    assert v.code.get("1.0", "end-1c") == draft
     root.geometry("960x700")
     settle()
     assert v.header.tools.winfo_ismapped()
@@ -78,11 +104,17 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=
     with patch("tkinter.messagebox.askyesnocancel", return_value=None):
         caption.buttons["Close"].invoke()
         assert root.winfo_exists()
+    if v.notice_timer:
+        root.after_cancel(v.notice_timer)
     root.destroy()
     root = app["TkinterDnD"].Tk()
     root.attributes("-alpha", 0)
     v = app["Viewer"](root)
+    settle()
+    assert v.sidebar.winfo_width() == 302
     assert v.header.choice.get() == "Compact"
     assert v.caption.native.get()
     v.quit_editor()
-    print("PASS layouts, draft, narrow split, menu action, fullscreen and restart")
+    print(
+        "PASS divider drag and persistence, layouts, draft, narrow split, menu action, fullscreen and restart"
+    )

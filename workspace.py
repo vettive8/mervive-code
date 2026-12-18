@@ -5,6 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 from mervive_scrollbar import MerviveScrollbar
+from pane_divider import Divider
 
 FIELDS = (
     "code",
@@ -265,6 +266,7 @@ class Workspace:
         """Freeze the rendered view so changing tabs cannot edit the reference."""
         v = self.v
         if self.pin:
+            self.pin_divider.destroy()
             v.pane.forget(self.pin)
             self.pin.destroy()
             self.pin = None
@@ -279,9 +281,10 @@ class Workspace:
         r.set_flow(False)
         src = r.text if r.active else v.code
         self.pin = panel = tk.Frame(v.pane, bg="#181818")
-        v.pane.add(
-            panel, before=v.work, width=max(280, v.work.winfo_width() // 2), minsize=180
-        )
+        default = max(180, v.work.winfo_width() // 2)
+        self.pin_divider = Divider(v.pane,panel,v.reader.settings.with_name("reference-width.json"),default)
+        width = max(180,min(self.pin_divider.preferred(),v.work.winfo_width()-280))
+        v.pane.add(panel,before=v.work,width=width,minsize=180)
         head = tk.Frame(panel, bg="#181818", height=37)
         head.pack(fill="x")
         head.pack_propagate(False)

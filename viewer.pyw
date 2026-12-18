@@ -1,3 +1,4 @@
+from pane_divider import Divider, WIDTH
 from graphite_caption import Caption
 from workspace import Workspace
 from header_layout import Header
@@ -305,10 +306,11 @@ class Viewer:
             self.rail_buttons[name] = btn
             btn.bind("<Enter>", lambda e: e.widget.config(bg="#343434"))
             btn.bind("<Leave>", lambda e: self.refresh_activity())
-        self.pane = tk.PanedWindow(main, orient="horizontal", bg="#2b2b2b", sashwidth=1, bd=0)
+        self.pane = tk.PanedWindow(main, orient="horizontal", bg="#1c1c1c", sashwidth=WIDTH, sashcursor="sb_h_double_arrow", bd=0)
         self.pane.pack(fill="both",expand=True)
         self.sidebar=tk.Frame(self.pane,bg=SIDE)
-        self.pane.add(self.sidebar,width=374,minsize=130)
+        self.sidebar_divider = Divider(self.pane,self.sidebar,folder_setting().with_name("explorer-width.json"),374)
+        self.pane.add(self.sidebar,width=min(self.sidebar_divider.preferred(), root.winfo_width()//2),minsize=130)
         self.refresh_activity()
         header = tk.Frame(self.sidebar, bg=SIDE, height=44)
         header.pack(fill="x")
@@ -507,15 +509,17 @@ class Viewer:
         self.code.tag_configure("declaration",foreground="#569cd6")
 
     def refresh_activity(self):
-        visible = str(self.sidebar) in self.pane.panes()
+        visible = str(self.sidebar) in map(str, self.pane.panes())
         for name, button in self.rail_buttons.items():
             button.config(bg="#303030" if name == "Explorer" and visible else SIDE)
 
     def toggle_sidebar(self):
-        if str(self.sidebar) in self.pane.panes():
+        if str(self.sidebar) in map(str, self.pane.panes()):
             self.pane.forget(self.sidebar)
         else:
-            self.pane.add(self.sidebar,before=self.work,width=374)
+            first = self.workspace.pin or self.work
+            self.pane.add(self.sidebar,before=first,minsize=130,
+                          width=min(self.sidebar_divider.preferred(), self.pane.winfo_width()//2))
 
         self.refresh_activity()
 
