@@ -422,11 +422,11 @@ class Viewer:
         self.crumb=label(self.work,"",bg=BG,anchor="w",compound="left",padx=20)
         self.pdf = PdfPreview(self.work, BG, FG)
         self.image_panel=tk.Label(self.work,bg=BG,bd=0)
-        self.findbar=tk.Frame(self.work,bg=SIDE)
+        self.findbar=tk.Frame(root,bg=SIDE)
         self.query=tk.Entry(self.findbar,bg="#313131",fg=FG,insertbackground=FG,relief="flat")
         self.query.pack(side="left",padx=7,pady=4)
         label(self.findbar,"Find next",self.find,padx=8).pack(side="left")
-        label(self.findbar,"×",self.findbar.pack_forget,padx=8).pack(side="left")
+        label(self.findbar,"×",self.close_find,padx=8).pack(side="left")
         self.query.bind("<Return>", lambda _: self.find())
         root.bind("<Control-f>", lambda _: self.open_find())
         root.bind("<Control-o>", lambda _: self.choose_file())
@@ -493,9 +493,20 @@ class Viewer:
 
         self.refresh_activity()
 
+    def close_find(self):
+        self.findbar.place_forget()
+        self.findbar.pack_forget()
+        if self.reader.active:
+            self.reader.text.focus_set()
+
     def open_find(self):
         if self.path and self.body.winfo_manager():
-            self.findbar.pack(before=self.body,anchor="e")
+            if self.reader.flow:
+                self.reader.bar.place_forget()
+                self.findbar.place(relx=.5, y=8, anchor="n")
+                self.findbar.lift()
+            else:
+                self.findbar.pack(in_=self.work, before=self.body, anchor="e")
             self.query.focus_set()
             self.query.selection_range(0,"end")
 
@@ -558,6 +569,7 @@ class Viewer:
         self.shell_console.start(["powershell.exe", "-NoLogo", "-NoProfile"], self.folder)
 
     def show_console(self, console):
+        self.reader.set_flow(False)
         if not self.console_panel.winfo_manager():
             self.console_panel.pack(side="bottom", fill="x", before=self.work.pack_slaves()[0])
         self.console_panel.select(console)
@@ -699,6 +711,8 @@ class Viewer:
         self.original = source
         self.code.edit_separator()
         self.tabname.config(text=self.path.name)
+        if self.reader.flow:
+            self.reader.flash("Saved")
         return True
 
     def close_file(self):
@@ -996,6 +1010,9 @@ class Viewer:
         return True
 
     def refresh_feedback(self, message):
+        if self.reader.flow:
+            self.reader.flash(message)
+            return
         if self.notice_timer:
             self.root.after_cancel(self.notice_timer)
         shades = iter(("#9cdcfe", "#acc7d5", "#a0a8ad", "#858585"))
@@ -1030,12 +1047,15 @@ class Viewer:
                 top = self.code.index("@0,0").split(".")[0] + ".0"
                 left = self.code.xview()[0]
                 previous = getattr(self, "saved_bytes", None)
+                flow = self.reader.flow
                 if not self.show(self.path, reload=True):
                     message = "Folder refreshed · File reload failed"
                 elif getattr(self, "saved_bytes", None) != previous:
                     message = "Refreshed · File updated from disk"
                 else:
                     message = "Folder and file refreshed"
+                if flow:
+                    self.reader.set_flow(True)
                 self.code.mark_set("insert", cursor)
                 self.code.yview(top)
                 self.code.xview_moveto(left)
@@ -1516,6 +1536,8 @@ if __name__ == "__main__":
     app.browse(folder)
     if path:
         app.reveal_document(path)
+        if app.reader.active:
+            app.reader.set_flow(True)
     if tour_target:
         from tour_target import attach
         attach(app, folder)

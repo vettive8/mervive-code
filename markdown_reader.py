@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from markdown_it import MarkdownIt
 
 THEMES = {
-    "Night": ("#191c21", "#d4d8df", "#fafafa", "#80cdba", "#252c34"),
+    "Night": ("#191919", "#e5e5e5", "#fafafa", "#80cdba", "#252c34"),
     "Paper": ("#fafafa", "#31363e", "#161c23", "#096956", "#e7edf1"),
     "Sepia": ("#f6efdf", "#494033", "#292117", "#8b5021", "#e9dec8"),
 }
@@ -94,13 +94,18 @@ class Reader:
         self.job = None
         self.active = False
         self.path = None
-        self.bar = tk.Frame(tabs, bg="#181818")
-        self.frame = tk.Frame(editor.body)
+        self.flow = False
+        self.flash_timer = None
+        self.tabs = tabs
+        # The same widgets can cover either the editor body or the whole window.
+        self.frame = tk.Frame(editor.root)
+        self.bar = tk.Frame(editor.root, bg="#181818")
         self.text = w = tk.Text(self.frame, wrap="word", borderwidth=0, highlightthickness=0,
                                 cursor="xterm", state="disabled", pady=18, selectbackground="#305f80")
         self.scroll = MerviveScrollbar(self.frame, surface=THEMES["Night"][0], command=w.yview)
         self.scroll.pack(side="right", fill="y")
         w.pack(fill="both", expand=True)
+        self.toast = tk.Label(self.frame, bg="#303030", fg="#ededed", padx=14, pady=7)
         self.outline = tk.Menu(self.bar, tearoff=False)
         self.progress = tk.Label(self.bar, bg="#181818", fg="#abb7c4", width=5)
         self.progress.pack(side="left")
@@ -130,8 +135,84 @@ class Reader:
                           activeforeground="white", cursor="hand2", font=("Segoe UI", -14))
             b.pack(side="left", fill="y")
             self.controls.append(b)
+        self.flow_button = tk.Button(self.bar, text="Flow   F11", command=self.toggle_flow,
+                                     bd=0, padx=12, bg="#181818", fg="#dee5ec",
+                                     activebackground="#32414c", activeforeground="white",
+                                     cursor="hand2", font=("Segoe UI", -14))
+        self.flow_button.pack(side="left", fill="y")
+        editor.root.bind("<F11>", self.toggle_flow)
+        editor.root.bind("<Escape>", self.escape, add="+")
+        w.bind("<Motion>", self.reveal_controls)
+        w.bind("<Control-MouseWheel>", self.zoom)
         editor.root.bind("<Control-Shift-M>", lambda e: self.toggle())
         self.style(0)
+
+    def flash(self, message):
+        if self.flash_timer:
+            self.frame.after_cancel(self.flash_timer)
+        self.toast.config(text=message)
+        self.toast.place(relx=.5, rely=1, y=-22, anchor="s")
+        self.toast.lift()
+        self.flash_timer = self.frame.after(1800, self.toast.place_forget)
+
+    def zoom(self, event):
+        if event.delta:
+            self.style(2 if event.delta > 0 else -2)
+        return "break"
+
+    def escape(self, event):
+        if self.editor.findbar.winfo_manager():
+            self.editor.close_find()
+        elif self.flow:
+            self.set_flow(False)
+
+    def toggle_flow(self, event=None):
+        if self.path:
+            if not self.active:
+                self.toggle()
+            self.set_flow(not self.flow)
+        return "break"
+
+    def set_flow(self, enabled):
+        if self.flow == enabled or not self.active:
+            return
+        root = self.editor.root
+        self.editor.close_find()
+        self.flow = enabled
+        if enabled:
+            self.window_state = root.state()
+            self.bar.pack_forget()
+            self.flow_button.config(text="Exit   Esc")
+            self.scroll.pack_forget()
+            self.frame.place(in_=root, x=0, y=0, relwidth=1, relheight=1)
+            root.attributes("-fullscreen", True)
+        else:
+            self.toast.place_forget()
+            self.bar.place_forget()
+            self.bar.pack(in_=self.tabs, side="right", fill="y")
+            self.flow_button.config(text="Flow   F11")
+            self.scroll.place_forget()
+            self.scroll.pack(before=self.text, side="right", fill="y")
+            self.frame.place(in_=self.editor.body, x=0, y=0, relwidth=1, relheight=1)
+            root.attributes("-fullscreen", False)
+            if self.window_state in ("normal", "zoomed"):
+                root.state(self.window_state)
+        self.frame.lift()
+        self.text.focus_set()
+
+    def reveal_controls(self, event):
+        if not self.flow or event.state & 0x100:
+            return
+        if event.y <= 8 and not self.editor.findbar.winfo_manager():
+            self.bar.place(relx=.5, y=0, anchor="n", height=38)
+            self.bar.lift()
+        elif event.y > 48:
+            self.bar.place_forget()
+        if event.x >= self.text.winfo_width() - 24:
+            self.scroll.place(relx=1, anchor="ne", relheight=1)
+            self.scroll.lift()
+        else:
+            self.scroll.place_forget()
 
     def resize(self, event):
         margin = max(18, (self.text.winfo_width() - self.size*48)//2)
@@ -163,8 +244,8 @@ class Reader:
         w.tag_configure("quote", foreground=accent, lmargin1=22, lmargin2=22)
         for tag in ("code", "mono", "table"):
             w.tag_configure(tag, font=("Consolas", -s+1), background=panel)
-        w.tag_configure("accent", foreground=accent)
-        w.tag_configure("box", foreground=accent, font=("Segoe UI Symbol", -s-1))
+        w.tag_configure("accent", foreground=fg)
+        w.tag_configure("box", foreground=fg, font=("Segoe UI Symbol", -s-1))
         w.tag_configure("link", foreground=accent, underline=True)
         w.tag_configure("match", background="#936323", foreground="white")
         w.tag_raise("sel")
@@ -194,6 +275,7 @@ class Reader:
             pass
 
     def hide(self):
+        self.set_flow(False)
         self.remember()
         if self.job:
             self.job.cancel()
@@ -207,7 +289,7 @@ class Reader:
         if path.suffix.lower() not in (".md", ".markdown") or self.editor.tour_window:
             return
         self.path = path
-        self.bar.pack(side="right", fill="y")
+        self.bar.pack(in_=self.tabs, side="right", fill="y")
         target = self.positions.get(str(path), 1)
         self.read(target if isinstance(target, int) else 1, focus)
 
@@ -217,6 +299,7 @@ class Reader:
         if not self.active:
             self.read(int(self.editor.code.index("@0,0").split(".")[0]))
             return
+        self.set_flow(False)
         line = self.position()
         self.remember()
         self.active = False
@@ -232,7 +315,7 @@ class Reader:
         self.active = True
         self.controls[-1].config(text="Source")
         self.editor.start = "1.0"
-        self.frame.place(x=0, y=0, relwidth=1, relheight=1)
+        self.frame.place(in_=self.editor.body, x=0, y=0, relwidth=1, relheight=1)
         self.frame.lift()
         w = self.text
         if focus:
