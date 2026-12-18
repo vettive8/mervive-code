@@ -19,6 +19,7 @@ import tempfile
 from time import perf_counter
 from PIL import Image, ImageDraw, ImageTk
 import tkinter as tk
+from mervive_scrollbar import MerviveScrollbar
 from tkinter import filedialog, messagebox, ttk
 
 from pygments.lexers import get_lexer_for_filename
@@ -324,7 +325,10 @@ class Viewer:
         self.folder_label.pack(fill="x", ipady=1)
         self.folder_label.bind("<Left>", lambda _: self.set_folder_expanded(False))
         self.folder_label.bind("<Right>", lambda _: self.set_folder_expanded(True))
-        self.files = ttk.Treeview(self.sidebar, show="tree", selectmode="extended", style="Explorer.Treeview")
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        self.tree_panel = tk.Frame(self.sidebar, bg=SIDE)
+        self.files = ttk.Treeview(self.tree_panel, show="tree", selectmode="extended", style="Explorer.Treeview")
         self.files.column("#0", stretch=True, minwidth=60)
         self.file_icons = {}
         self.tab_icons = {}
@@ -339,7 +343,11 @@ class Viewer:
                         self.file_icons[state] = self.explorer_image(icon, arrow)
         self.file_icons[".pyw"] = self.file_icons[".py"]
         self.file_icons[".ico"] = self.file_icons[".png"]
-        self.files.pack(fill="both",expand=True)
+        tree_scroll = MerviveScrollbar(self.tree_panel, surface=SIDE, command=self.files.yview)
+        tree_scroll.pack(side="right", fill="y")
+        self.files.configure(yscrollcommand=tree_scroll.set)
+        self.files.pack(fill="both", expand=True)
+        self.tree_panel.pack(fill="both", expand=True)
         self.drag_start = None
         self.drag_active = False
         self.drag_rows = ()
@@ -426,8 +434,6 @@ class Viewer:
         self.mini=tk.Canvas(body,width=112,bg=BG,highlightthickness=0)
         self.mini.grid(row=0,column=2,sticky="ns")
         self.mini.bind("<Button-1>",self.map_click)
-        style=ttk.Style(root)
-        style.theme_use("clam")
         style.configure("Explorer.Treeview", background=SIDE, fieldbackground=SIDE, foreground=FG,
                         rowheight=28, borderwidth=0, indent=10, font=("Segoe UI", -16))
         style.layout("Explorer.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
@@ -435,36 +441,10 @@ class Viewer:
             ("Treeitem.image", {"side": "left"}), ("Treeitem.text", {"side": "left"})]})])
         style.map("Explorer.Treeview", background=[("selected", "#04395e")],
                   foreground=[("selected", "#ffffff")])
-        # Keep native drag and page-click behavior with flat, arrowless handles.
-        # Reserve the tracks so fading never moves or resizes the code.
-        self.scroll_shade = 31
-        self.scroll_target = 31
-        self.scroll_timer = None
-        self.scroll_drag = False
-        self.scrollbars = {}
-        for orient, command, row, column, sticky in [
-            ("Horizontal", self.code.xview, 1, 1, "ew"),
-            ("Vertical", self.code.yview, 0, 3, "ns"),
-        ]:
-            base = orient + ".Scrollbar"
-            name = "Editor." + orient + ".TScrollbar"
-            style.layout(name, [(base + ".trough", {"sticky": "nswe", "children": [
-                (base + ".thumb", {"sticky": "nswe"})]})])
-            style.configure(name, troughcolor=BG, bordercolor=BG, borderwidth=0,
-                            arrowsize=12, gripcount=0)
-            bar = ttk.Scrollbar(body, orient=orient.lower(), command=command,
-                                style=name, takefocus=False)
-            bar.grid(row=row, column=column, sticky=sticky)
-            bar.bind("<ButtonPress-1>", lambda _: self.scroll_pressed(True))
-            bar.bind("<ButtonRelease-1>", lambda _: self.scroll_pressed(False))
-            self.scrollbars[orient] = bar
-        # Preserve dimensions even if either axis fits its contents.
-        self.body.rowconfigure(1, minsize=self.scrollbars["Horizontal"].winfo_reqheight())
-        self.body.columnconfigure(3, minsize=self.scrollbars["Vertical"].winfo_reqwidth())
-        self.paint_scrollbars()
-        for surface in (self.code, self.gutter, *self.scrollbars.values()):
-            surface.bind("<Enter>", lambda _: self.fade_scrollbars(True), add="+")
-            surface.bind("<Leave>", lambda _: self.fade_scrollbars(False), add="+")
+        vertical = MerviveScrollbar(body, surface=BG, command=self.code.yview)
+        vertical.grid(row=0, column=3, sticky="ns")
+        horizontal = MerviveScrollbar(body, surface=BG, orient="horizontal", command=self.code.xview)
+        horizontal.grid(row=1, column=1, sticky="ew")
         self.welcome=tk.Frame(self.work,bg=BG)
         center=tk.Frame(self.welcome,bg=BG)
         center.place(relx=.5,rely=.5,anchor="center")
@@ -472,9 +452,9 @@ class Viewer:
         label(center,"Mervive Code",bg=BG,font=("Segoe UI",-22)).pack(pady=12)
         label(center,"Open file     Ctrl + O",self.choose_file,bg=BG,fg=DIM).pack(pady=20)
         def scrolled(first, last):
-            self.set_scroll_range("Vertical", first, last)
+            vertical.set(first, last)
             self.draw_lines()
-        self.code.configure(yscrollcommand=scrolled, xscrollcommand=lambda a, b: self.set_scroll_range("Horizontal", a, b))
+        self.code.configure(yscrollcommand=scrolled, xscrollcommand=horizontal.set)
         self.code.bind("<Configure>", lambda _: self.draw_lines())
         for token, color in COLORS:
             self.code.tag_configure(str(token), foreground=color)
@@ -483,41 +463,6 @@ class Viewer:
         self.code.tag_configure("declaration",foreground="#569cd6")
         self.close_file()
         self.start = "1.0"
-
-    def set_scroll_range(self, orient, first, last):
-        bar = self.scrollbars[orient]
-        bar.set(first, last)
-        if float(first) <= 0 and float(last) >= 1:
-            bar.grid_remove()
-        elif not bar.winfo_manager():
-            bar.grid()
-
-
-    def paint_scrollbars(self):
-        color = "#" + f"{self.scroll_shade:02x}" * 3
-        style = ttk.Style(self.root)
-        for bar in self.scrollbars.values():
-            style.map(bar.cget("style"), **{option: [("", color)] for option in
-                      ("background", "lightcolor", "darkcolor", "bordercolor")})
-
-    def scroll_pressed(self, pressed):
-        self.scroll_drag = pressed
-        x, y = self.root.winfo_pointerxy()
-        surface = self.root.winfo_containing(x, y)
-        self.fade_scrollbars(pressed or surface in (self.code, self.gutter, *self.scrollbars.values()))
-
-    def fade_scrollbars(self, visible):
-        self.scroll_target = 79 if visible or self.scroll_drag else 31
-        if self.scroll_timer is None:
-            self.advance_scroll_fade()
-
-    def advance_scroll_fade(self):
-        self.scroll_timer = None
-        delta = self.scroll_target - self.scroll_shade
-        if delta:
-            self.scroll_shade += max(-5, min(5, delta))
-            self.paint_scrollbars()
-            self.scroll_timer = self.root.after(14, self.advance_scroll_fade)
 
     def refresh_activity(self):
         visible = str(self.sidebar) in self.pane.panes()
@@ -799,9 +744,9 @@ class Viewer:
             self.chevron_timer = self.root.after(12, advance) if progress < 1 and start != target else None
         advance()
         if expanded:
-            self.files.pack(fill="both", expand=True)
+            self.tree_panel.pack(fill="both", expand=True)
         else:
-            self.files.pack_forget()
+            self.tree_panel.pack_forget()
 
     def save_order(self, **changes):
         updated = {**self.order, **changes}

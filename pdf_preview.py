@@ -2,7 +2,8 @@
 from bisect import bisect_right
 import math
 import tkinter as tk
-from tkinter import messagebox, ttk
+from mervive_scrollbar import MerviveScrollbar
+from tkinter import messagebox
 from PIL import ImageTk
 
 
@@ -46,9 +47,9 @@ class PdfPreview(tk.Frame):
         pane.rowconfigure(0, weight=1)
         self.canvas = tk.Canvas(pane, bg=background, highlightthickness=0, yscrollincrement=1)
         self.canvas.grid(row=0, column=0, sticky="nsew")
-        vertical = ttk.Scrollbar(pane, orient="vertical", command=self.canvas.yview)
+        vertical = MerviveScrollbar(pane, surface=background, orient="vertical", command=self.canvas.yview)
         vertical.grid(row=0, column=1, sticky="ns")
-        self.horizontal = ttk.Scrollbar(pane, orient="horizontal", command=self.canvas.xview)
+        self.horizontal = MerviveScrollbar(pane, surface=background, orient="horizontal", command=self.canvas.xview)
         self.horizontal.grid(row=1, column=0, sticky="ew")
         self.horizontal.grid_remove()
         def scrolled(first, last):

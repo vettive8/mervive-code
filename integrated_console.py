@@ -3,6 +3,7 @@
 from queue import Empty, Full, Queue
 from threading import Event, Thread
 import tkinter as tk
+from mervive_scrollbar import MerviveScrollbar
 from tkinter import font
 
 
@@ -25,7 +26,7 @@ class Console(tk.Frame):
         self.columns = 80
         self.rows = 13
         self.font = font.Font(family="Consolas", size=11)
-        scrollbar = tk.Scrollbar(self)
+        scrollbar = MerviveScrollbar(self, surface=bg)
         scrollbar.pack(side="right", fill="y")
         self.output = tk.Text(
             self, height=self.rows, bg=bg, fg=fg, selectbackground="#264f78",

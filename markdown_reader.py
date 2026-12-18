@@ -3,9 +3,9 @@ import bisect
 import json
 import re
 import tkinter as tk
+from mervive_scrollbar import MerviveScrollbar
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
-from tkinter import ttk
 from markdown_it import MarkdownIt
 
 THEMES = {
@@ -98,15 +98,15 @@ class Reader:
         self.frame = tk.Frame(editor.body)
         self.text = w = tk.Text(self.frame, wrap="word", borderwidth=0, highlightthickness=0,
                                 cursor="xterm", state="disabled", pady=18, selectbackground="#305f80")
-        scroll = ttk.Scrollbar(self.frame, command=w.yview)
-        scroll.pack(side="right", fill="y")
+        self.scroll = MerviveScrollbar(self.frame, surface=THEMES["Night"][0], command=w.yview)
+        self.scroll.pack(side="right", fill="y")
         w.pack(fill="both", expand=True)
         self.outline = tk.Menu(self.bar, tearoff=False)
         self.progress = tk.Label(self.bar, bg="#181818", fg="#abb7c4", width=5)
         self.progress.pack(side="left")
 
         def scrolled(first, last):
-            scroll.set(first, last)
+            self.scroll.set(first, last)
             self.progress.config(text=f"{round(100*float(last))}%")
 
         w.config(yscrollcommand=scrolled)
@@ -148,6 +148,7 @@ class Reader:
         bg, fg, title, accent, panel = THEMES[self.theme]
         self.controls[-2].config(text=self.theme)
         self.size = s = max(14, min(30, self.size+delta))
+        self.scroll.set_surface(bg)
         w.config(bg=bg, fg=fg, font=("Segoe UI", -s), spacing2=4, spacing3=6)
         for i, extra in enumerate([16, 10, 6, 4, 2, 0], 1):
             w.tag_configure(f"h{i}", font=("Segoe UI", -s-extra, "bold"), foreground=title,
