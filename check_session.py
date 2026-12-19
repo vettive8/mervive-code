@@ -1,5 +1,6 @@
 import os
 import runpy
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -8,14 +9,30 @@ from unittest.mock import patch
 m = runpy.run_path("viewer.pyw")
 
 
-def window():
-    root = m["TkinterDnD"].Tk()
-    root.attributes("-alpha", 0)
-    app = m["Viewer"](root)
-    folder, path = m["startup_session"]()
-    app.browse(folder)
-    if path:
-        app.reveal_document(path)
+def window(*args):
+    # Exercise the real startup path without blocking on the event loop.
+    class TestRoot(m["TkinterDnD"].Tk):
+        def __init__(self):
+            super().__init__()
+            self.attributes("-alpha", 0)
+
+        def mainloop(self):
+            self.update()
+
+        def destroy(self):
+            # This suite starts multiple Tk interpreters in a single process.
+            # Do not let a previous window's timers leak into the next test.
+            for timer in self.tk.call("after", "info"):
+                self.tk.call("after", "cancel", timer)
+            super().destroy()
+
+    with (
+        patch.object(m["TkinterDnD"], "Tk", TestRoot),
+        patch.object(sys, "argv", ["viewer.pyw", *map(str, args)]),
+    ):
+        app = runpy.run_path("viewer.pyw", run_name="__main__")["app"]
+    assert not app.reader.flow and app.caption.restore_frame is None
+    assert app.caption.frame.winfo_ismapped() and app.sidebar.winfo_ismapped()
     return app
 
 
@@ -70,6 +87,43 @@ with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, LOCALAPPDATA=d):
     v.close_file()
     v.quit_editor()
     assert m["startup_session"]() == (folder, None)
+    empty = sub / "New note.MD"
+    empty.touch()
+    v = window(empty)
+    assert v.path == empty and v.reader.path == empty and not v.reader.active
+    assert v.editable and v.code.cget("state") == "normal"
+    v.code.insert("1.0", "# Draft")
+    v.refresh_workspace()
+    assert v.code.get("1.0", "end-1c") == "# Draft" and not v.reader.active
+    assert v.save()
+    v.refresh_workspace()
+    assert not v.reader.active
+    empty.write_text("# Changed on disk", encoding="utf-8")
+    v.refresh_workspace()
+    assert not v.reader.active and v.code.get("1.0", "end-1c") == "# Changed on disk"
+    v.quit_editor()
+
+    v = window(file)
+    render(v)
+    assert v.path == file and v.reader.bar.winfo_ismapped()
+    v.reader.toggle_flow()
+    v.refresh_workspace()
+    assert v.reader.flow
+    v.quit_editor()
+    v = window()
+    render(v)
+    assert v.path == file
+    v.quit_editor()
+
+    empty.write_bytes(b"")
+    v = window("--split", empty, file)
+    render(v)
+    assert v.path == file and v.workspace.pin.winfo_ismapped()
+    assert abs(v.workspace.pin.winfo_width() - v.work.winfo_width()) < 20, (
+        v.workspace.pin.winfo_width(), v.work.winfo_width()
+    )
+    v.quit_editor()
+    print("PASS direct Markdown, empty Source, refresh, explicit Flow, restore and empty split")
     m["remember_session"](folder, sub / "missing.md")
     assert m["startup_session"]() == (folder, None)
     setting.with_name("session.json").write_text("bad")

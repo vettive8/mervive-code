@@ -71,6 +71,7 @@ with (
     assert v.save() and mixed.read_bytes() == b"new first\nsecond\r\n"
     v.close_file()
     create("notes.md")
+    assert v.editable and not r.active and not r.flow and r.path == folder / "notes.md"
     v.code.insert("1.0", "draft")
     v.code.edit_separator()
     first = v.code

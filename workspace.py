@@ -235,8 +235,6 @@ class Workspace:
                     v.files.selection_set(str(path))
             else:
                 v.reveal_document(path)
-                if v.reader.active:
-                    v.reader.toggle()
         except (ValueError, OSError) as exc:
             messagebox.showerror("Create", str(exc), parent=v.root)
 

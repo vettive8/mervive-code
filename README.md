@@ -49,9 +49,9 @@ Run `python -B check_session.py` and `python -B check_workspace.py` from the rep
 
 ## Read Markdown
 
-Opening or restoring a Markdown file at launch starts fullscreen Flow Mode. Markdown opened inside the IDE stays in the workspace. Press **F11** to toggle Flow Mode or **Esc** to leave it. Move to the top edge for reading controls and the right edge for the scrollbar. **Ctrl+mouse wheel** changes the text size. **Ctrl+F** opens search and **Esc** closes search first.
+Opening or restoring Markdown keeps the normal workspace visible. Fullscreen Flow Mode is opt-in. Press **F11** to toggle Flow Mode or **Esc** to leave it. Move to the top edge for reading controls and the right edge for the scrollbar. **Ctrl+mouse wheel** changes the text size. **Ctrl+F** opens search and **Esc** closes search first.
 
-Markdown opens in Reader. Use **Outline** for a docked heading list or the fullscreen heading menu, **A− / A+** to resize text, and the theme button to cycle through Night, Paper and Sepia. Switch between Reader and Source with **Ctrl+Shift+M**. **Ctrl+F** searches the visible view. Click a checklist box to edit the draft and **Ctrl+S** to save. Reading positions and preferences are stored locally under %LOCALAPPDATA%/Mervive Code.
+Markdown opens in Reader unless the file is empty. Empty Markdown opens in Source so you can type immediately. F5 keeps a Source tab in Source. Use **Outline** for a docked heading list or the fullscreen heading menu, **A− / A+** to resize text, and the theme button to cycle through Night, Paper and Sepia. Switch between Reader and Source with **Ctrl+Shift+M**. **Ctrl+F** searches the visible view. Click a checklist box to edit the draft and **Ctrl+S** to save. Reading positions and preferences are stored locally under %LOCALAPPDATA%/Mervive Code.
 
 The reader formats lists, highlights fenced code and pads table columns with monospaced text. It supports heading links, local document links and up to 24 local image previews inside the project. HTML stays literal and remote images stay as descriptions. HTTP and HTTPS links open in your browser when clicked. The editor's 1 MiB preview limit also applies to Reader.
 
@@ -72,9 +72,9 @@ Right-click a .md file and choose **Open with → Mervive Code**. Registration a
 3. Use **Ctrl+F** to find the relevant code, make your edit, and save with **Ctrl+S**. **Ctrl+Z** undoes an edit. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it.
 4. Ask the agent to review the saved change or run the project's tests. If another app writes to the file while you have unsaved edits, Mervive warns you before overwriting it.
 
-Scroll continuously through PDFs in the editor. The scrollbar spans the whole document, and Mervive renders pages near your reading position. TXT opens in the text editor. Opening or restoring a Markdown file at launch starts fullscreen Flow Mode. Markdown opened inside the IDE stays in the workspace. Press **F11** to toggle Flow Mode or **Esc** to leave it. Move to the top edge for reading controls and the right edge for the scrollbar. **Ctrl+mouse wheel** changes the text size. **Ctrl+F** opens search and **Esc** closes search first.
+Scroll continuously through PDFs in the editor. The scrollbar spans the whole document, and Mervive renders pages near your reading position. TXT opens in the text editor.
 
-Markdown opens in Reader. Select an MP3, WAV, or MP4 to open it in your default Windows player while you keep editing.
+Select an MP3, WAV, or MP4 to open it in your default Windows player while you keep editing.
 
 Mervive opens text files up to 1 MiB for editing when their encoding and line endings support a safe round trip. Larger files open as previews. The folder tree expands in place, so you can inspect a nested file and keep the rest of the project in view.
 

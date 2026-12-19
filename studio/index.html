@@ -26,6 +26,21 @@ footer{padding:0 0 36px}header b{font-weight:600}
 </style></head>
 <body><header><span class="mark">M</span><b>Design Studio</b><span class="dim">/</span><span id="projectName"></span><a id="repo" class="push">GitHub ↗</a><a id="diff">Compare commits ↗</a></header>
 <main><div class="row"><h1 id="component"></h1><small id="frame" class="push"></small></div>
+<details id="markdown-launch" style="margin:14px 0 22px">
+<summary class="mint" style="cursor:pointer">Opening Markdown · workspace or Flow</summary>
+<p>Open a Markdown file or restore a session to keep Explorer, tabs and the taskbar visible. Choose Flow or press F11 to read fullscreen. Esc returns to the workspace.</p>
+<article><div class="label">Before · automatic fullscreen</div>
+<div class="viewport"><img loading="lazy" src="launch-before.png" alt="Sample transcript guide filling the entire screen"></div>
+<div class="label">After · Reader in the workspace</div>
+<div class="viewport"><img loading="lazy" src="launch-after.png" alt="Same guide with the file tree, tabs and reading controls visible"></div>
+<div class="label">Empty Markdown · ready to type</div>
+<div class="viewport"><img loading="lazy" src="launch-empty.png" alt="New Markdown file in Source with the cursor on line one"></div>
+<div class="label">Split before · reference pinned at its minimum width</div>
+<div class="viewport"><img loading="lazy" src="launch-split-before.png" alt="Words wrapping mid-line in a narrow reference pane"></div>
+<div class="label">Split after · measured workspace</div>
+<div class="viewport"><img loading="lazy" src="launch-split-after.png" alt="Reference and editor using equal space at first launch"></div></article>
+<small>Windows launcher captures with sample files on the same display. F5 keeps Source open during edits. <a href="https://github.com/vettive8/mervive-code/tree/ca5c95962a840f00c9aecc84b28c551044c121e9">Previous version</a></small>
+</details>
 <details id="graphite" style="margin:14px 0 22px">
 <summary class="mint" style="cursor:pointer">Graphite · Mervive Browser and Code</summary>
 <p>Code now uses the Browser’s graphite title bar and tab colors throughout the workspace. The active file has the same gray background in Explorer and the tab row. Reader themes stay independent.</p>
@@ -113,5 +128,5 @@ $('export').onclick=()=>{
 }
 try{const [i,n]=JSON.parse(localStorage.getItem(key));if(v[i]){selected=i;$('notes').value=n}}catch{}
 choose(selected)
-if(location.hash==="#caption" || location.hash==="#graphite") $(location.hash.slice(1)).open=true
+if(["#caption", "#graphite", "#markdown-launch"].includes(location.hash)) $(location.hash.slice(1)).open=true
 </script></body></html>

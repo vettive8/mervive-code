@@ -425,7 +425,8 @@ class Reader:
             return
         self.path = path
         self.editor.header.reader_layout()
-        if source:
+        # A new empty file should accept typing immediately, even from Explorer.
+        if source or (self.editor.editable and self.editor.code.compare("end-1c", "==", "1.0")):
             self.controls[-1].config(text="Reader")
             return
         target = self.positions.get(str(path), 1)

@@ -1466,6 +1466,8 @@ class Viewer:
         except (OSError, ValueError) as exc:
             messagebox.showerror("Open file", str(exc))
             return
+        # F5 must not cover the focused source editor with a preview.
+        keep_source = reload and self.reader.path == path and not self.reader.active
         if (getattr(self, "buffer_path", None) == path and self.saved_bytes == data
                 and self.code.get("1.0", "end-1c") == self.original):
             self.deactivate()
@@ -1476,7 +1478,7 @@ class Viewer:
             self.status.config(text=self.document_status)
             if focus_editor:
                 self.code.focus_set()
-            self.reader.open(path, focus_editor)
+            self.reader.open(path, focus_editor, source=keep_source)
             return True
         self.deactivate()
         # Some Windows tools append CRLF to an otherwise LF-only document.
@@ -1517,7 +1519,7 @@ class Viewer:
         self.code.xview_moveto(0)
         if focus_editor:
             self.code.focus_set()
-        self.reader.open(path, focus_editor)
+        self.reader.open(path, focus_editor, source=keep_source)
         return True
 
     def highlight(self, path, source):
@@ -1600,20 +1602,23 @@ if __name__ == "__main__":
     app.browse(folder)
     if path:
         app.reveal_document(path)
-        if split_launch and app.reader.active:
+        if split_launch and app.reader.path:
             second = Path(sys.argv[3]).resolve()
             first_job = app.reader.job
             def open_split():
-                if app.reader.job is not first_job or not app.reader.active or app.workspace.pin:
+                if app.path != path or app.reader.job is not first_job or app.workspace.pin:
                     return
-                if not app.reader.complete:
+                if first_job is not None and not app.reader.active:
+                    return  # The user switched out of Reader while loading.
+                if app.reader.active and not app.reader.complete:
                     root.after(40, open_split)
                 elif second.is_file():
                     app.workspace.split()
                     app.reveal_document(second)
+            # Fast reads can finish before Tk has measured the editor. A split
+            # needs the actual width or the reference collapses to its minimum.
+            root.update_idletasks()
             open_split()
-        elif app.reader.active:
-            app.reader.set_flow(True)
     if tour_target:
         from tour_target import attach
         attach(app, folder)
