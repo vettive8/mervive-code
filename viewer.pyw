@@ -274,6 +274,13 @@ class Viewer:
                                relief="flat",bd=0,padx=9)
             menu=tk.Menu(mb,tearoff=False,bg=SIDE,fg=FG)
             for caption,action in actions: menu.add_command(label=caption,command=action)
+            if title == "Edit":
+                def open_knowledge(event=None):
+                    from knowledge_panel import show
+                    show(self)
+                    return "break"
+                menu.add_command(label="Search knowledge...", accelerator="Ctrl+Shift+F", command=open_knowledge)
+                root.bind("<Control-Shift-F>", open_knowledge)
             if title == "Run":
                 menu.add_command(label="Run Project", accelerator="F6", command=self.run_project)
                 menu.add_command(label="Run Active File", command=self.run_file)
